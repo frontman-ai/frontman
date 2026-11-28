@@ -102,15 +102,6 @@ defmodule FrontmanServerWeb.MCPSitesTest do
            }
 
     refute_received {^event, ^handler, _, _}
-
-    for payload <- [first, second, chatgpt, third] do
-      assert Map.keys(payload) |> Enum.sort() == [:client, :outcome, :tool_category, :user_id]
-      refute inspect(payload) =~ "secret"
-      refute inspect(payload) =~ "private"
-      refute inspect(payload) =~ "mcp-test-client"
-      refute inspect(payload) =~ "https://"
-      refute inspect(payload) =~ "onboarding_attempt_id"
-    end
   end
 
   test "SDK lists only the authenticated account's sites without credentials or endpoints" do

@@ -5,16 +5,21 @@ defmodule FrontmanServerWeb.HostedCheckoutTest do
   import FrontmanServer.BillingFixtures
 
   alias FrontmanServer.{Accounts, Billing}
+  alias FrontmanServer.Observability.MCPHandoff
 
   setup :setup_paper_tiger
 
   test "browser checkout preserves the original journey and waits for a signed webhook", %{
     conn: conn
   } do
+    handoff = [:frontman_server, :mcp, :handoff]
+    handler = :telemetry_test.attach_event_handlers(self(), [handoff])
+    on_exit(fn -> :telemetry.detach(handler) end)
     user = user_fixture()
     insert_site(user)
     conn = conn |> log_in_user(user) |> get("/auth/mcp/workos?external_auth_id=original")
     pending = get_session(conn, :connect_handoff)
+    attempt = pending["onboarding_attempt_id"]
     conn = conn |> recycle() |> get(redirected_to(conn))
     document = conn |> html_response(200) |> LazyHTML.from_document()
     form = LazyHTML.query(document, "#checkout-plan")
@@ -56,12 +61,33 @@ defmodule FrontmanServerWeb.HostedCheckoutTest do
     scope = Accounts.Scope.for_user(user)
     assert Billing.subscription_access(scope) == :none
 
+    canceled =
+      checkout
+      |> recycle()
+      |> get("/auth/mcp/workos/pending", ref: pending["ref"], checkout: "cancel")
+
+    assert html_response(canceled, 200) =~ ~s(id="checkout-plan")
+    refute canceled.resp_body =~ ~s(id="connect-continue")
+    assert get_session(canceled, :connect_handoff) == pending
+
     returned =
       checkout
       |> recycle()
       |> get("/auth/mcp/workos/pending", ref: pending["ref"], checkout: "success")
 
     assert html_response(returned, 200) =~ "checking payment confirmation"
+    assert get_session(returned, :connect_handoff) == pending
+
+    for _ <- 1..2 do
+      assert_receive {^handoff, ^handler, %{count: 1},
+                      %MCPHandoff{
+                        stage: :checkpoint,
+                        status: :subscription_required,
+                        checkout_returned: true,
+                        onboarding_attempt_id: ^attempt
+                      }}
+    end
+
     waiting_url = "/auth/mcp/workos/pending?ref=#{pending["ref"]}&checkout=success"
     assert_refresh_url(returned, waiting_url)
     refreshed = returned |> recycle() |> get(waiting_url)
@@ -94,6 +120,7 @@ defmodule FrontmanServerWeb.HostedCheckoutTest do
     assert redirected_to(confirmed) == "/auth/mcp/workos/pending?ref=#{pending["ref"]}"
     confirmed = confirmed |> recycle() |> get(redirected_to(confirmed))
     assert html_response(confirmed, 200) =~ ~s(id="connect-continue")
+    assert get_session(confirmed, :connect_handoff) == pending
     refute confirmed.resp_body =~ ~s(id="checkout-pending")
     assert_refresh_url(confirmed, "/auth/mcp/workos/pending?ref=#{pending["ref"]}")
   end

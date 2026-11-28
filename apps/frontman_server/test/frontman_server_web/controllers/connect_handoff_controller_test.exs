@@ -541,36 +541,6 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
                     }}
   end
 
-  test "checkout return context does not confer subscription access", %{conn: conn} do
-    event = [:frontman_server, :mcp, :handoff]
-    handler = :telemetry_test.attach_event_handlers(self(), [event])
-    on_exit(fn -> :telemetry.detach(handler) end)
-    user = user_fixture()
-    insert_site(user)
-    started = conn |> log_in_user(user) |> get("/auth/mcp/workos?external_auth_id=private")
-    pending = get_session(started, :connect_handoff)
-    attempt = pending["onboarding_attempt_id"]
-
-    for checkout <- ["success", "cancel"] do
-      returned =
-        started
-        |> recycle()
-        |> get("/auth/mcp/workos/pending", ref: pending["ref"], checkout: checkout)
-
-      assert html_response(returned, 200) =~ ~s(id="connect-access")
-      refute returned.resp_body =~ ~s(id="connect-continue")
-      assert get_session(returned, :connect_handoff) == pending
-
-      assert_receive {^event, ^handler, %{count: 1},
-                      %{
-                        stage: :checkpoint,
-                        status: :subscription_required,
-                        checkout_returned: true,
-                        onboarding_attempt_id: ^attempt
-                      }}
-    end
-  end
-
   test "scrubs request and referrer from Sentry", %{conn: conn} do
     conn =
       conn
@@ -588,30 +558,30 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
   test "handoff still responds when analytics capacity is full or unavailable", %{conn: conn} do
     supervisor = FrontmanServer.HeapSupervisor
     previous = Application.fetch_env!(:frontman_server, :heap_app_id)
-    parent = self()
-
-    children =
-      for _ <- 1..8 do
-        {:ok, pid} =
-          Task.Supervisor.start_child(supervisor, fn ->
-            send(parent, {:ready, self()})
-
-            receive do
-              :finish -> :ok
-            after
-              60_000 -> :ok
-            end
-          end)
-
-        assert_receive {:ready, ^pid}
-        pid
-      end
 
     on_exit(fn ->
       Application.put_env(:frontman_server, :heap_app_id, previous)
-      Enum.each(children, &send(&1, :finish))
+
+      if Process.whereis(supervisor) do
+        :ok = Supervisor.terminate_child(FrontmanServer.Supervisor, supervisor)
+      end
+
+      assert {:ok, _} = Supervisor.restart_child(FrontmanServer.Supervisor, supervisor)
     end)
 
+    for _ <- 1..8 do
+      {:ok, _pid} =
+        Task.Supervisor.start_child(supervisor, fn ->
+          receive do
+            :finish -> :ok
+          after
+            60_000 -> :ok
+          end
+        end)
+    end
+
+    assert length(Task.Supervisor.children(supervisor)) == 8
+    assert {:error, :max_children} = Task.Supervisor.start_child(supervisor, fn -> :ok end)
     Application.put_env(:frontman_server, :heap_app_id, "never-delivered-capacity-test")
     user = user_fixture()
     subscription_for_scope_fixture(user_scope_fixture(user))
@@ -624,20 +594,13 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
 
     started = conn |> log_in_user(user) |> get("/auth/mcp/workos?external_auth_id=private")
     path = redirected_to(started)
-    shown = started |> recycle() |> get(path)
-    assert html_response(shown, 200) =~ ~s(id="connect-no-sites")
-    assert length(Task.Supervisor.children(supervisor)) == 8
 
-    assert {:reply, %{"content" => [_]}, _} =
-             Server.handle_request(request, frame)
+    for state <- [:full, :unavailable] do
+      if state == :unavailable do
+        :ok = Supervisor.terminate_child(FrontmanServer.Supervisor, supervisor)
+        assert Process.whereis(supervisor) == nil
+      end
 
-    for event <- [[:frontman_server, :mcp, :handoff], [:frontman_server, :mcp, :tool_call, :stop]] do
-      assert Enum.any?(:telemetry.list_handlers(event), &(&1.id == Heap))
-    end
-
-    :ok = Supervisor.terminate_child(FrontmanServer.Supervisor, supervisor)
-
-    try do
       shown = started |> recycle() |> get(path)
       assert html_response(shown, 200) =~ ~s(id="connect-no-sites")
 
@@ -650,9 +613,6 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
           ] do
         assert Enum.any?(:telemetry.list_handlers(event), &(&1.id == Heap))
       end
-    after
-      Application.put_env(:frontman_server, :heap_app_id, previous)
-      assert {:ok, _} = Supervisor.restart_child(FrontmanServer.Supervisor, supervisor)
     end
   end
 
