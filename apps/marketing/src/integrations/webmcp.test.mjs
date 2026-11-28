@@ -75,7 +75,7 @@ describe("homepage WebMCP tools", () => {
     document.defaultView.fetch = vi.fn();
     document.querySelector("#install").setAttribute("data-install-agent", "");
     document.querySelector("#install").dataset.agentFramework = "astro";
-    const tools = createHomepageTools(document);
+    const tools = createHomepageTools(document, agentInstructions);
     const options = { signal: new AbortController().signal };
     await expect(tools.find(tool => tool.name === "how_to_install").execute({}, options))
       .resolves.toBe(agentInstructions.astro);
@@ -328,7 +328,7 @@ describe("homepage WebMCP tools", () => {
     const document = createPage();
     const root = document.querySelector("#install");
     root.setAttribute("data-install-agent", "");
-    const tool = createHomepageTools(document).find(({ name }) => name === "how_to_install");
+    const tool = createHomepageTools(document, agentInstructions).find(({ name }) => name === "how_to_install");
     expect(tool.annotations.readOnlyHint).toBe(true);
     for (const framework of Object.keys(agentInstructions)) {
       root.dataset.agentFramework = framework;

@@ -445,7 +445,6 @@ const frameworks = [
 </style>
 
 <script>
-	import { setupInstallAgent } from '../../../integrations/install-agent.mjs'
 	import { trackInstallIntent } from '../../../integrations/install-intent'
 
 	document.addEventListener('DOMContentLoaded', () => {
@@ -526,6 +525,5 @@ const frameworks = [
 			})
 		})
 
-		setupInstallAgent(document)
 	})
 </script>

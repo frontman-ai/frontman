@@ -87,12 +87,15 @@ describe.each([390, 1440])('production contrast at %ipx', width => {
 		}
 	})
 
-	it('loads smaller responsive homepage images at normal and high pixel density', async () => {
-		for (const deviceScaleFactor of [1, 2]) {
-			const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor })
+})
+
+describe.each([412, 1440])('production homepage images at %ipx', width => {
+	it('loads appropriately sized images at normal and high pixel density', async () => {
+		for (const deviceScaleFactor of width === 412 ? [1, 1.75, 2] : [1, 2]) {
+			const page = await browser.newPage({ viewport: { width, height: 900 }, isMobile: width === 412, deviceScaleFactor })
 			try {
 				await page.goto(`${origin}/`)
-				const poster = page.frameLocator('.wp-hero iframe').locator('img')
+				const poster = page.locator('.wp-demo__play img')
 				const comparisons = page.locator('.wp-comparison img')
 				for (const [image, source] of [
 					[poster, 'images/home-demo-poster.webp'],
@@ -105,7 +108,8 @@ describe.each([390, 1440])('production contrast at %ipx', width => {
 					})
 					const selected = await image.evaluate(element => {
 						const image = element as HTMLImageElement
-						const candidate = image.srcset.split(',').find(candidate =>
+						const source = image.closest('picture')?.querySelector<HTMLSourceElement>('source[type="image/avif"]')
+						const candidate = source?.srcset.split(',').find(candidate =>
 							new URL(candidate.trim().split(/\s+/)[0], document.baseURI).href === image.currentSrc)
 						if (!candidate) throw new Error('Browser did not select a srcset candidate')
 						return {
@@ -115,11 +119,15 @@ describe.each([390, 1440])('production contrast at %ipx', width => {
 						}
 					})
 					expect(selected.width).toBeGreaterThanOrEqual(selected.slot * deviceScaleFactor)
+					if (width === 412) expect(selected.width).toBeLessThan(selected.slot * deviceScaleFactor * 1.2)
 					const response = await page.request.get(selected.url)
 					expect(response.status()).toBe(200)
 					const bytes = (await response.body()).byteLength
 					expect(bytes).toBeLessThan((await stat(resolve('public', source))).size)
 				}
+				expect(await page.locator('#demo iframe').count()).toBe(0)
+				await page.getByRole('link', { name: 'Play Frontman WordPress editing demo' }).press('Enter')
+				expect(await page.locator('#demo iframe').getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/-4GD1GYwH8Y?autoplay=1&rel=0')
 			} finally {
 				await page.close()
 			}

@@ -1,5 +1,5 @@
 ---
-import { Image } from 'astro:assets'
+import { Picture } from 'astro:assets'
 import Layout from '../layouts/Layout.astro'
 import Button from '../components/ui/Button.astro'
 import WordPressHero from '../components/blocks/WordPressHero.astro'
@@ -8,6 +8,8 @@ import autonomyAfter from '../../public/blog/autonomyai-homepage-after.webp'
 
 const pluginUrl = 'https://wordpress.org/plugins/frontman-agentic-ai-editor/'
 const setupGuideUrl = '/docs/integrations/wordpress/'
+const comparisonWidths = [360, 384, 480, 640, 768, 960, 1280, 1600]
+const comparisonSizes = 'auto, (max-width: 767px) calc(100vw - 48px), (max-width: 1200px) calc((100vw - 72px) / 2), 564px'
 
 const SEO = {
 	title: 'AI Editor for Existing WordPress Sites | Frontman',
@@ -92,10 +94,11 @@ const pageJsonLd = {
 >
 	<script is:inline type="application/ld+json" set:html={JSON.stringify(pageJsonLd)} />
 	<script>
-		import { registerHomepageTools } from '../integrations/webmcp.mjs'
-		void registerHomepageTools(document).catch((error) => {
-			console.error('[WebMCP] Page tool registration failed.', error)
-		})
+		if ('modelContext' in document) {
+			void import('../integrations/webmcp.mjs')
+				.then(({ registerHomepageTools }) => registerHomepageTools(document))
+				.catch(error => console.error('[WebMCP] Page tool registration failed.', error))
+		}
 	</script>
 
 	<WordPressHero
@@ -138,11 +141,11 @@ const pageJsonLd = {
 			<div class="wp-comparison">
 				<figure>
 					<figcaption>Before</figcaption>
-					<Image src={autonomyBefore} alt="AutonomyAI’s previous dark homepage, headed The OS for Building in Production" width={960} widths={[400, 640, 960, 1280, 1600]} sizes="(max-width: 767px) calc(100vw - 48px), (max-width: 1200px) calc((100vw - 72px) / 2), 564px" format="webp" quality={80} loading="lazy" decoding="async" />
+					<Picture src={autonomyBefore} alt="AutonomyAI’s previous dark homepage, headed The OS for Building in Production" width={960} widths={comparisonWidths} sizes={comparisonSizes} formats={['avif']} fallbackFormat="webp" quality={65} loading="lazy" decoding="async" />
 				</figure>
 				<figure>
 					<figcaption>After</figcaption>
-					<Image src={autonomyAfter} alt="AutonomyAI’s redesigned light homepage, headed Better Delivery, Built with Autonomy" width={960} widths={[400, 640, 960, 1280, 1600]} sizes="(max-width: 767px) calc(100vw - 48px), (max-width: 1200px) calc((100vw - 72px) / 2), 564px" format="webp" quality={80} loading="lazy" decoding="async" />
+					<Picture src={autonomyAfter} alt="AutonomyAI’s redesigned light homepage, headed Better Delivery, Built with Autonomy" width={960} widths={comparisonWidths} sizes={comparisonSizes} formats={['avif']} fallbackFormat="webp" quality={65} loading="lazy" decoding="async" />
 				</figure>
 			</div>
 			<p class="wp-disclosure">Customer-reported result in a Frontman-authored case study, not a controlled benchmark or guaranteed outcome. The original before capture date is unavailable; the after capture was checked August 27, 2026.</p>

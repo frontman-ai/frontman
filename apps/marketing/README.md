@@ -45,6 +45,16 @@ Run `make help` to see all available commands.
 - **Changelog**: The `/changelog` page reads `/CHANGELOG.md` from the monorepo root at build time.
 - **Deploy secrets**: `make deploy` wraps commands with `op run` to inject Cloudflare credentials from 1Password.
 
+## Browser security policy
+
+`make build` requires Python 3. The final build step hashes executable inline scripts in the static HTML. It replaces the script `'unsafe-inline'` template in `dist/_headers` with those hashes. The build stops if the header exceeds the Cloudflare Pages line limit. Each document also starts its head with a policy that permits only its own hashes and approved external scripts. This protects HTML responses even when the Pages Function supplies fallback headers. The build trusts repository content, not request data.
+
+The script policy permits site assets, including the edge-provided `/.webmcp/bridge.js`. It permits the Google tag loader and the versioned Cloudflare beacon without trusting every path on those hosts. The policy permits Cloudflare measurements at `/cdn-cgi/rum` on the site or at `cloudflareinsights.com`. Google Analytics still requires consent. Cloudflare controls its own beacon injection. `strict-dynamic` would block the parser-inserted edge script without a matching nonce or integrity hash.
+
+Inline styles remain necessary for Astro and highlighted code. Trusted Types runs in report-only mode. Blog controls use `innerHTML`, and the analytics loader assigns a script URL. Enforcement would break those features. Reports appear in browser developer tools where supported. The site does not send reports to a collector.
+
+After deployment, check the CSP and COOP response headers on `/`, `/docs/`, and `/?mode=agent`. In Chromium, check consent, docs search, the demo, and the WebMCP tools. Check that the beacon loads and sends a measurement without a CSP error. Local preview cannot reproduce Cloudflare injection or prove analytics delivery.
+
 ## Agent tools
 
 WebMCP is an optional browser enhancement on `/` and `/frameworks/`.

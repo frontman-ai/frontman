@@ -106,7 +106,7 @@ test('HTML conditional validators cannot produce Markdown 304; security policy m
 	for (const path of ['/', '/?mode=agent']) {
 		const response = await run(request(path, 'text/markdown'), assets.fetch, async () => new Response(null, { status: 304, headers: { ETag: '"html"' } }))
 		expect(response.status).toBe(200)
-		for (const header of ['Content-Security-Policy', 'Permissions-Policy', 'Strict-Transport-Security', 'X-Content-Type-Options', 'Referrer-Policy']) {
+		for (const header of ['Content-Security-Policy', 'Content-Security-Policy-Report-Only', 'Cross-Origin-Opener-Policy', 'Permissions-Policy', 'Strict-Transport-Security', 'X-Content-Type-Options', 'Referrer-Policy']) {
 			const value = staticHeaders.split('\n').find(line => line.trim().startsWith(`${header}:`))!.trim().slice(header.length + 2)
 			expect(response.headers.get(header)).toBe(value)
 		}
