@@ -48,8 +48,6 @@ Full or unavailable supervisors drop events. HTTP failures also drop events.
 Server restarts can lose active events. Delivery failures produce a fixed warning without event contents.
 This is best-effort product analytics, not an audit log.
 
-There is no legacy Oban worker interface. Any unfinished jobs referencing the old worker cannot deliver after deployment.
-
 The `[:frontman_server, :heap, :event]` telemetry event exposes the allowlisted event before delivery admission.
 It contains `event`, `identity`, and `properties`. It does not prove admission or delivery.
 Tests observe this boundary with Heap delivery disabled. They do not send synthetic events to Heap.
