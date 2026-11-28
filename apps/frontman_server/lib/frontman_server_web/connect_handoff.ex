@@ -4,6 +4,12 @@ defmodule FrontmanServerWeb.ConnectHandoff do
 
   def init(opts), do: opts
 
+  def setup([], _selected, _status), do: {:site, :site_required}
+  def setup(_sites, nil, _status), do: {:site, :site_selection_required}
+  def setup(_sites, _selected, :none), do: {:access, :subscription_required}
+  def setup(_sites, _selected, {:inactive, _}), do: {:access, :subscription_inactive}
+  def setup(_sites, _selected, {:allowed, _}), do: {:return_to_assistant, :none}
+
   def call(conn, _opts) do
     assistant_connection =
       case conn.assigns[:embedded_request] do

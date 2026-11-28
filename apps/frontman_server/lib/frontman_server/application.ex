@@ -59,6 +59,7 @@ defmodule FrontmanServer.Application do
         {Registry, keys: :unique, name: FrontmanServer.ProcessRegistry},
         {SwarmAi, name: FrontmanServer.AgentRuntime},
         {Oban, Application.fetch_env!(:frontman_server, Oban)},
+        {Task.Supervisor, name: FrontmanServer.HeapSupervisor, max_children: 8},
         FrontmanServerWeb.Endpoint
       ] ++ FrontmanServerWeb.MCP.child_specs()
 

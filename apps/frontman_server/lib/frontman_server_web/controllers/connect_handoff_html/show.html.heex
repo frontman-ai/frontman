@@ -2,8 +2,8 @@
   <Layouts.connection
     title={
       cond do
-        !@selected -> "Connect your WordPress site"
-        match?({:allowed, _}, @access_status) -> "Your site is ready"
+        @setup_step == :site -> "Connect your WordPress site"
+        @setup_step == :return_to_assistant -> "Your site is ready"
         @conn.params["checkout"] == "success" -> "Confirming your plan"
         true -> "Get assistant access"
       end
@@ -24,7 +24,7 @@
       data-setup-revision={@revision}
       class="space-y-5"
     >
-      <div :if={@sites == []} id="connect-no-sites" class="space-y-4">
+      <div :if={@blocker == :site_required} id="connect-no-sites" class="space-y-4">
         <.form for={@form} id="connect-site-launch" data-site-launch>
           <.input
             field={@form[:site_url]}
@@ -70,7 +70,7 @@
         </details>
       </div>
       <.form
-        :if={length(@sites) > 1 && !@selected}
+        :if={@blocker == :site_selection_required}
         for={@form}
         action={~p"/wordpress/connect/site"}
         method="post"
@@ -100,7 +100,7 @@
         <p class="mt-1 break-all text-sm font-medium">{@selected.label}</p>
       </div>
       <section
-        :if={@selected && !match?({:allowed, _}, @access_status)}
+        :if={@setup_step == :access}
         id="connect-access"
         class="space-y-4"
       >
@@ -179,7 +179,7 @@
         </.form>
       </section>
       <.form
-        :if={@selected && match?({:allowed, _}, @access_status) && @ref}
+        :if={@setup_step == :return_to_assistant && @ref}
         for={@form}
         action={~p"/auth/mcp/workos/pending"}
         method="post"
@@ -200,7 +200,7 @@
         <button id="connect-continue" class={Layouts.connection_button_class()}>Continue to your assistant</button>
       </.form>
       <p
-        :if={@selected && match?({:allowed, _}, @access_status) && !@ref}
+        :if={@setup_step == :return_to_assistant && !@ref}
         id="connect-finished"
         class="text-sm leading-6 text-zinc-300"
       >

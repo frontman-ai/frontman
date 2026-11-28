@@ -24,6 +24,86 @@ defmodule FrontmanServerWeb.MCPSitesTest do
 
   setup :setup_paper_tiger
 
+  test "protocol outcomes emit allowlisted events without claiming discovery is WordPress use" do
+    handler = observe_tool_calls()
+    event = [:frontman_server, :mcp, :tool_call, :stop]
+    user = AccountsFixtures.user_fixture()
+    subscription = BillingFixtures.subscription_for_scope_fixture(Scope.for_user(user))
+
+    assert %{"result" => _} = sdk_request(user, "tools/list")
+    refute_received {^event, ^handler, _, _}
+
+    assert %{"result" => _} =
+             sdk_request(user, "tools/call", %{
+               "name" => "list_sites",
+               "arguments" => %{"private" => "secret"}
+             })
+
+    assert_receive {^event, ^handler, %{count: 1}, first}
+
+    assert first == %{
+             user_id: user.id,
+             client: "unknown",
+             tool_category: :discovery,
+             outcome: :success
+           }
+
+    assert %{"error" => _} =
+             sdk_request(
+               user,
+               "tools/call",
+               %{
+                 "name" => "private-tool-name",
+                 "arguments" => %{"site_id" => "https://private.example/token"}
+               },
+               nil,
+               "https://claude.ai/oauth/mcp-oauth-client-metadata"
+             )
+
+    assert_receive {^event, ^handler, %{count: 1}, second}
+
+    assert second == %{
+             user_id: user.id,
+             client: "claude",
+             tool_category: :unknown,
+             outcome: :failure
+           }
+
+    assert %{"result" => _} =
+             sdk_request(
+               user,
+               "tools/call",
+               %{"name" => "list_sites", "arguments" => %{}},
+               nil,
+               "https://chatgpt.com/oauth/client.json"
+             )
+
+    assert_receive {^event, ^handler, %{count: 1}, chatgpt}
+
+    assert chatgpt == %{
+             user_id: user.id,
+             client: "chatgpt",
+             tool_category: :discovery,
+             outcome: :success
+           }
+
+    subscription |> Subscription.changeset(%{status: "canceled"}) |> Repo.update!()
+
+    assert %{"error" => _} =
+             sdk_request(user, "tools/call", %{"name" => "list_sites", "arguments" => %{}})
+
+    assert_receive {^event, ^handler, %{count: 1}, third}
+
+    assert third == %{
+             user_id: user.id,
+             client: "unknown",
+             tool_category: :discovery,
+             outcome: :failure
+           }
+
+    refute_received {^event, ^handler, _, _}
+  end
+
   test "SDK lists only the authenticated account's sites without credentials or endpoints" do
     owner = AccountsFixtures.user_fixture()
     BillingFixtures.subscription_for_scope_fixture(Scope.for_user(owner))
@@ -273,6 +353,7 @@ defmodule FrontmanServerWeb.MCPSitesTest do
   @tag :wordpress_runtime
   @tag skip: System.get_env("FRONTMAN_WP_RUNTIME_URL") == nil
   test "HTTP discovery fetches all 33 catalogs without concurrent requests to one origin" do
+    handler = observe_tool_calls()
     user = AccountsFixtures.user_fixture()
     BillingFixtures.subscription_for_scope_fixture(Scope.for_user(user))
     connect_wordpress_runtime(user, 33)
@@ -328,6 +409,15 @@ defmodule FrontmanServerWeb.MCPSitesTest do
                "arguments" => %{"site_id" => site_id}
              })
 
+    assert_receive {[:frontman_server, :mcp, :tool_call, :stop], ^handler, %{count: 1}, metadata}
+
+    assert metadata == %{
+             user_id: user.id,
+             client: "unknown",
+             tool_category: :wordpress,
+             outcome: :success
+           }
+
     assert %DateTime{} = first_use = Repo.reload!(user).first_message_at
 
     assert [%{args: args}] =
@@ -378,6 +468,7 @@ defmodule FrontmanServerWeb.MCPSitesTest do
   @tag :wordpress_runtime
   @tag skip: System.get_env("FRONTMAN_WP_RUNTIME_URL") == nil
   test "remote tool errors do not activate" do
+    handler = observe_tool_calls()
     user = AccountsFixtures.user_fixture()
     BillingFixtures.subscription_for_scope_fixture(Scope.for_user(user))
     [site] = connect_wordpress_runtime(user, 1)
@@ -389,6 +480,15 @@ defmodule FrontmanServerWeb.MCPSitesTest do
              })
 
     assert_inactive(user)
+
+    assert_receive {[:frontman_server, :mcp, :tool_call, :stop], ^handler, %{count: 1}, metadata}
+
+    assert metadata == %{
+             user_id: user.id,
+             client: "unknown",
+             tool_category: :wordpress,
+             outcome: :failure
+           }
 
     submit_prompt(user)
     assert %DateTime{} = first_use = Repo.reload!(user).first_message_at
@@ -783,7 +883,13 @@ defmodule FrontmanServerWeb.MCPSitesTest do
     end)
   end
 
-  defp sdk_request(user, method, params \\ %{}, expected_methods \\ nil) do
+  defp sdk_request(
+         user,
+         method,
+         params \\ %{},
+         expected_methods \\ nil,
+         client_id \\ "mcp-test-client"
+       ) do
     body = %{
       "jsonrpc" => "2.0",
       "id" => Ecto.UUID.generate(),
@@ -798,7 +904,12 @@ defmodule FrontmanServerWeb.MCPSitesTest do
 
     handler = record_requests(body["id"])
     conn = sdk_conn(body)
-    context = %{auth: %{sub: user.id}, assigns: %{}, req_headers: conn.req_headers}
+
+    context = %{
+      auth: %{sub: user.id, client_id: client_id},
+      assigns: %{},
+      req_headers: conn.req_headers
+    }
 
     try do
       started = System.monotonic_time(:millisecond)
@@ -923,5 +1034,13 @@ defmodule FrontmanServerWeb.MCPSitesTest do
       password: "secret-password"
     })
     |> Repo.insert!()
+  end
+
+  defp observe_tool_calls do
+    handler =
+      :telemetry_test.attach_event_handlers(self(), [[:frontman_server, :mcp, :tool_call, :stop]])
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+    handler
   end
 end

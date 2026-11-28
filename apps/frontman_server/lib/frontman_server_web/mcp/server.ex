@@ -23,6 +23,14 @@ defmodule FrontmanServerWeb.MCP.Server do
   @impl true
   def handle_request(%{"method" => method} = request, frame)
       when method in ["tools/list", "tools/call"] do
+    result = authorized_tools_request(request, frame)
+    record_tool_call(request, frame, result)
+    result
+  end
+
+  def handle_request(request, frame), do: Handlers.handle(request, __MODULE__, frame)
+
+  defp authorized_tools_request(request, frame) do
     with {:ok, scope} <- resolve_scope(frame),
          true <- match?({:allowed, _}, Billing.subscription_access(scope)) do
       handle_tools_request(request, frame, scope)
@@ -37,7 +45,44 @@ defmodule FrontmanServerWeb.MCP.Server do
     end
   end
 
-  def handle_request(request, frame), do: Handlers.handle(request, __MODULE__, frame)
+  defp record_tool_call(%{"method" => "tools/call"} = request, frame, result) do
+    case Frame.authorization(frame) do
+      %{sub: user_id, client_id: client_id} when is_binary(user_id) ->
+        category =
+          case {request, result} do
+            {%{"params" => %{"name" => "list_sites"}}, _} -> :discovery
+            {_, {:reply, _, _}} -> :wordpress
+            _ -> :unknown
+          end
+
+        outcome =
+          case result do
+            {:reply, %{"isError" => true}, _} -> :failure
+            {:reply, _, _} -> :success
+            {:error, _, _} -> :failure
+          end
+
+        :telemetry.execute(
+          [:frontman_server, :mcp, :tool_call, :stop],
+          %{count: 1},
+          %{
+            user_id: user_id,
+            client: client(client_id),
+            tool_category: category,
+            outcome: outcome
+          }
+        )
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp record_tool_call(_request, _frame, _result), do: :ok
+
+  defp client("https://claude.ai/oauth/mcp-oauth-client-metadata"), do: "claude"
+  defp client("https://chatgpt.com/oauth/client.json"), do: "chatgpt"
+  defp client(_), do: "unknown"
 
   defp handle_tools_request(%{"method" => method} = request, frame, scope) do
     previous = Map.take(frame.assigns, [:mcp_catalog, :current_scope])

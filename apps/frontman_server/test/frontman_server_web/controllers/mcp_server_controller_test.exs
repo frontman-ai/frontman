@@ -39,10 +39,32 @@ defmodule FrontmanServerWeb.McpServerControllerTest do
   end
 
   test "the MCP endpoint challenges unauthenticated requests before parsing" do
+    event = [:frontman_server, :mcp, :tool_call, :stop]
+    handler = :telemetry_test.attach_event_handlers(self(), [event])
+    on_exit(fn -> :telemetry.detach(handler) end)
+
+    call =
+      Jason.encode!(%{
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: %{name: "list_sites", arguments: %{}}
+      })
+
     for version <- ["2025-06-18", "2026-07-28"],
-        authorization <- [[], [{"authorization", "Bearer unverified"}]] do
+        authorization <- [[], [{"authorization", "Bearer unverified"}]],
+        body <- [call, "{"] do
       response =
-        wire(:post, "/mcp", [{"mcp-protocol-version", version} | authorization], "{")
+        wire(
+          :post,
+          "/mcp",
+          [
+            {"mcp-protocol-version", version},
+            {"mcp-method", "tools/call"},
+            {"mcp-name", "list_sites"} | authorization
+          ],
+          body
+        )
 
       assert response.status == 401
 
@@ -52,6 +74,8 @@ defmodule FrontmanServerWeb.McpServerControllerTest do
 
       assert response.headers["x-request-id"] != nil
     end
+
+    refute_received {^event, ^handler, _, _}
   end
 
   test "valid-looking bearer cannot authenticate discovery" do
