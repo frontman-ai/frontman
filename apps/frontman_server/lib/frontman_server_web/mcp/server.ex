@@ -15,7 +15,6 @@ defmodule FrontmanServerWeb.MCP.Server do
   alias FrontmanServer.Accounts
   alias FrontmanServer.Accounts.Scope
   alias FrontmanServer.Billing
-  alias FrontmanServer.Observability.Heap
   alias FrontmanServer.Protocols.MCP.Schema
   alias FrontmanServer.WordPress
   alias FrontmanServer.WordPress.Onboarding
@@ -63,7 +62,16 @@ defmodule FrontmanServerWeb.MCP.Server do
             {:error, _, _} -> :failure
           end
 
-        Heap.tool_call_completed(user_id, Heap.client(client_id), category, outcome)
+        :telemetry.execute(
+          [:frontman_server, :mcp, :tool_call, :stop],
+          %{count: 1},
+          %{
+            user_id: user_id,
+            client: client(client_id),
+            tool_category: category,
+            outcome: outcome
+          }
+        )
 
       _ ->
         :ok
@@ -71,6 +79,10 @@ defmodule FrontmanServerWeb.MCP.Server do
   end
 
   defp record_tool_call(_request, _frame, _result), do: :ok
+
+  defp client("https://claude.ai/oauth/mcp-oauth-client-metadata"), do: "claude"
+  defp client("https://chatgpt.com/oauth/client.json"), do: "chatgpt"
+  defp client(_), do: "unknown"
 
   defp handle_tools_request(%{"method" => method} = request, frame, scope) do
     previous = Map.take(frame.assigns, [:mcp_catalog, :current_scope])

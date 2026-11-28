@@ -39,7 +39,7 @@ defmodule FrontmanServerWeb.McpServerControllerTest do
   end
 
   test "the MCP endpoint challenges unauthenticated requests before parsing" do
-    event = [:frontman_server, :heap, :event]
+    event = [:frontman_server, :mcp, :tool_call, :stop]
     handler = :telemetry_test.attach_event_handlers(self(), [event])
     on_exit(fn -> :telemetry.detach(handler) end)
 

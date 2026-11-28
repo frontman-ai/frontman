@@ -5,10 +5,10 @@ defmodule FrontmanServer.Observability.Heap do
   alias FrontmanServer.Observability.MCPHandoff
 
   def attach do
-    case :telemetry.attach(
+    case :telemetry.attach_many(
            __MODULE__,
-           MCPHandoff.telemetry_name(),
-           &__MODULE__.enqueue/4,
+           [MCPHandoff.telemetry_name(), [:frontman_server, :mcp, :tool_call, :stop]],
+           &__MODULE__.handle_event/4,
            nil
          ) do
       :ok -> :ok
@@ -16,9 +16,9 @@ defmodule FrontmanServer.Observability.Heap do
     end
   end
 
-  def enqueue(_, _, %MCPHandoff{user_id: nil}, _), do: :ok
+  def handle_event(_, _, %MCPHandoff{user_id: nil}, _), do: :ok
 
-  def enqueue(_, _, %MCPHandoff{} = event, _) do
+  def handle_event(_, _, %MCPHandoff{} = event, _) do
     track(
       "mcp_handoff",
       event.user_id,
@@ -35,7 +35,12 @@ defmodule FrontmanServer.Observability.Heap do
     )
   end
 
-  def tool_call_completed(user_id, client, category, outcome)
+  def handle_event(
+        [:frontman_server, :mcp, :tool_call, :stop],
+        _measurements,
+        %{user_id: user_id, client: client, tool_category: category, outcome: outcome},
+        _config
+      )
       when is_binary(user_id) and client in ["chatgpt", "claude", "unknown"] and
              category in [:discovery, :wordpress, :unknown] and outcome in [:success, :failure],
       do:
@@ -45,17 +50,7 @@ defmodule FrontmanServer.Observability.Heap do
           outcome: outcome
         })
 
-  def client("https://claude.ai/oauth/mcp-oauth-client-metadata"), do: "claude"
-  def client("https://chatgpt.com/oauth/client.json"), do: "chatgpt"
-  def client(_), do: "unknown"
-
   defp track(name, user_id, properties) do
-    :telemetry.execute([:frontman_server, :heap, :event], %{count: 1}, %{
-      event: name,
-      identity: user_id,
-      properties: properties
-    })
-
     if app_id = Application.get_env(:frontman_server, :heap_app_id) do
       payload = %{
         app_id: app_id,

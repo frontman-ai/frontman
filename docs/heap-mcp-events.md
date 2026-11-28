@@ -19,23 +19,18 @@ Invalid requests have no trusted attempt attribution. Checkout return is context
 A `redirected` outcome means that Frontman issued the WorkOS continuation redirect, not that the assistant connected.
 
 Initialization-only visibility is deferred. Neither `initialize` nor `server/discover` emits a Heap event.
-These events do not measure every handshake or every connected assistant.
 Tool discovery through `tools/list` produces no tool-call event. `list_sites` calls use category `discovery`.
 Other completed tool responses use category `wordpress`. Requests rejected before tool completion use category `unknown`.
 Protocol errors and tool responses with `isError` produce outcome `failure`.
 
 ## Attribution and activation
 
-Only validated token client IDs select an assistant label. These exact public metadata URLs have known labels:
-
-- `https://claude.ai/oauth/mcp-oauth-client-metadata`: `claude`
-- `https://chatgpt.com/oauth/client.json`: `chatgpt`
+Only known ChatGPT and Claude metadata URLs from validated token client IDs select an assistant label.
 
 Other IDs remain `unknown`, including opaque registrations with self-declared assistant names. Hosted handoff events also remain `unknown`.
 Downstream events do not claim a link to a handoff attempt. There is no reliable WorkOS join between these stages.
 
 Activation is the first `mcp_tool_call_completed` with `tool_category=wordpress` and `outcome=success` for a user.
-Event counts are not unique users or connection attempts. Retries can produce additional events.
 Payloads exclude tool names, arguments, results, tokens, credentials, and private site URLs.
 
 ## Delivery limits
@@ -46,18 +41,13 @@ Each task makes one `Req.post` request with a two-second connect timeout and a f
 Redirects and retries are disabled. There is no delivery queue.
 Full or unavailable supervisors drop events. HTTP failures also drop events.
 Server restarts can lose active events. Delivery failures produce a fixed warning without event contents.
-This is best-effort product analytics, not an audit log.
 
-The `[:frontman_server, :heap, :event]` telemetry event exposes the allowlisted event before delivery admission.
-It contains `event`, `identity`, and `properties`. It does not prove admission or delivery.
-Tests observe this boundary with Heap delivery disabled. They do not send synthetic events to Heap.
+Application paths emit `[:frontman_server, :mcp, :handoff]` and `[:frontman_server, :mcp, :tool_call, :stop]`.
+Heap subscribes to these domain events and starts bounded delivery tasks. Application handlers do not call Heap directly.
+Telemetry handlers run synchronously, but the Heap subscriber does not await HTTP delivery.
+Tests observe domain outcomes with Heap delivery disabled. Domain events do not prove Heap delivery.
 
 ## Release check
 
-1. Deploy the server and client successfully.
-2. Use a controlled account to complete site setup and authorization from an assistant.
-3. Run a read-only WordPress operation.
-4. Inspect the actual Heap properties for that user.
-5. Check that refreshes preserve the attempt and status polls do not add events.
-
-Local telemetry assertions do not prove Heap ingestion. Live WorkOS authorization and production ingestion require a separate release check.
+After deployment, complete assistant authorization and a read-only WordPress operation with a controlled account.
+Inspect that user's Heap events, attempt continuity, and absence of polling events. Local telemetry assertions do not prove Heap ingestion.

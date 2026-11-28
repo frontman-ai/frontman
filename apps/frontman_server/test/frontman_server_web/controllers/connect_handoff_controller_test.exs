@@ -5,9 +5,12 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
   import FrontmanServer.BillingFixtures
   import FrontmanServer.StripeIntegrationCase
 
+  alias Anubis.Server.{Context, Frame}
   alias FrontmanServer.Observability.Heap
+  alias FrontmanServer.Observability.MCPHandoff
   alias FrontmanServer.Repo
   alias FrontmanServer.WordPress.Connection
+  alias FrontmanServerWeb.MCP.Server
 
   setup :setup_paper_tiger
 
@@ -364,8 +367,7 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
 
   test "rechecks subscription changes and records handoff telemetry", %{conn: conn} do
     event = [:frontman_server, :mcp, :handoff]
-    heap_event = [:frontman_server, :heap, :event]
-    handler = :telemetry_test.attach_event_handlers(self(), [event, heap_event])
+    handler = :telemetry_test.attach_event_handlers(self(), [event])
     on_exit(fn -> :telemetry.detach(handler) end)
 
     user = user_fixture()
@@ -379,29 +381,20 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
     pending = get_session(started, :connect_handoff)
     shown = started |> recycle() |> get(redirected_to(started))
     assert html_response(shown, 200) =~ ~s(id="connect-access")
+    attempt = pending["onboarding_attempt_id"]
 
     assert_receive {^event, ^handler, %{count: 1},
-                    %{
+                    %MCPHandoff{
                       user_id: ^user_id,
                       stage: :checkpoint,
                       outcome: :blocked,
-                      reason: :ineligible_subscription
+                      reason: :ineligible_subscription,
+                      client: :unknown,
+                      setup_step: :access,
+                      blocker: :subscription_inactive,
+                      checkout_returned: false,
+                      onboarding_attempt_id: ^attempt
                     }}
-
-    assert_receive {^heap_event, ^handler, %{count: 1}, payload}
-    assert payload.identity == user.id
-    assert payload.event == "mcp_handoff"
-
-    assert payload.properties == %{
-             stage: :checkpoint,
-             outcome: :blocked,
-             reason: :ineligible_subscription,
-             client: :unknown,
-             setup_step: :access,
-             blocker: :subscription_inactive,
-             checkout_returned: false,
-             onboarding_attempt_id: pending["onboarding_attempt_id"]
-           }
 
     subscription = subscription |> Ecto.Changeset.change(status: "trialing") |> Repo.update!()
     active = shown |> recycle() |> get("/auth/mcp/workos/pending", ref: pending["ref"])
@@ -643,19 +636,26 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
 
     Application.put_env(:frontman_server, :heap_app_id, "never-delivered-capacity-test")
     user = user_fixture()
+    subscription_for_scope_fixture(user_scope_fixture(user))
+    frame = %Frame{context: %Context{auth: %{sub: user.id, client_id: "unknown-client"}}}
+
+    request = %{
+      "method" => "tools/call",
+      "params" => %{"name" => "list_sites", "arguments" => %{}}
+    }
+
     started = conn |> log_in_user(user) |> get("/auth/mcp/workos?external_auth_id=private")
     path = redirected_to(started)
     shown = started |> recycle() |> get(path)
     assert html_response(shown, 200) =~ ~s(id="connect-no-sites")
     assert length(Task.Supervisor.children(supervisor)) == 8
 
-    assert {:error, :capacity} =
-             Heap.tool_call_completed(
-               user.id,
-               "unknown",
-               :discovery,
-               :success
-             )
+    assert {:reply, %{"content" => [_]}, _} =
+             Server.handle_request(request, frame)
+
+    for event <- [[:frontman_server, :mcp, :handoff], [:frontman_server, :mcp, :tool_call, :stop]] do
+      assert Enum.any?(:telemetry.list_handlers(event), &(&1.id == Heap))
+    end
 
     :ok = Supervisor.terminate_child(FrontmanServer.Supervisor, supervisor)
 
@@ -663,13 +663,15 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
       shown = started |> recycle() |> get(path)
       assert html_response(shown, 200) =~ ~s(id="connect-no-sites")
 
-      assert {:error, :unavailable} =
-               Heap.tool_call_completed(
-                 user.id,
-                 "unknown",
-                 :discovery,
-                 :success
-               )
+      assert {:reply, %{"content" => [_]}, _} =
+               Server.handle_request(request, frame)
+
+      for event <- [
+            [:frontman_server, :mcp, :handoff],
+            [:frontman_server, :mcp, :tool_call, :stop]
+          ] do
+        assert Enum.any?(:telemetry.list_handlers(event), &(&1.id == Heap))
+      end
     after
       Application.put_env(:frontman_server, :heap_app_id, previous)
       assert {:ok, _} = Supervisor.restart_child(FrontmanServer.Supervisor, supervisor)
