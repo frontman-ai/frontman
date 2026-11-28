@@ -195,9 +195,9 @@ The official [Abilities API improvements note](https://make.wordpress.org/core/2
 
 Frontman currently uses its own reviewed WordPress tool workflow. This article does not claim that Frontman uses WordPress 7.1's new Abilities APIs.
 
-## Frontman's Pre-Test WordPress 7.1 Assessment
+## Frontman compatibility with WordPress 7.1
 
-Frontman 3.0.0 supports WordPress 6.0 or newer and requires PHP 7.4 or newer. The WordPress.org directory lists it as tested through WordPress 7.0.4, while Frontman's automated runtime suite currently covers WordPress 7.0.2. It has not passed that suite against WordPress 7.1. The table below is an architectural assessment, not a compatibility result.
+Frontman 5.9.0 passed its runtime tests on WordPress **7.1.5** with PHP **8.4.28** and WooCommerce **11.2.2**. The minimum requirements remain WordPress 6.0 and PHP 7.4. The table below explains which WordPress 7.1 features Frontman uses; the runtime test does not cover every editor feature or third-party plugin.
 
 | WordPress 7.1 area | Frontman relationship | Current boundary |
 |---|---|---|
@@ -206,16 +206,14 @@ Frontman 3.0.0 supports WordPress 6.0 or newer and requires PHP 7.4 or newer. Th
 | Client-side media processing | Separate server-side attachment and metadata workflow | Bypasses the new browser-side WASM pipeline but still uses WordPress image generation, registered sizes, and metadata hooks |
 | Notes and @mentions | Not integrated | Frontman has its own conversation and review workflow |
 | Revisions | Direct support for Additional CSS revisions | No general post-revision browser |
-| Persistent toolbar and editor iframe | No known direct integration; 7.1 runtime test pending | Frontman adds an admin sidebar entry that opens its standalone route outside the Gutenberg canvas; it does not add toolbar nodes |
+| Persistent toolbar and editor iframe | No direct integration | Frontman adds an admin sidebar entry that opens its standalone route outside the Gutenberg canvas; it does not add toolbar nodes |
 | Editor components | No direct dependency found | Does not import `@wordpress/components` or use its removed `Navigation` API |
 | Abilities API | Not integrated | Frontman uses its own permissioned tool registry |
-| jQuery UI 1.14.2 | No direct dependency; 7.1 runtime test pending | Other active plugins can still fail |
+| jQuery UI 1.14.2 | No direct dependency | Other active plugins can still fail |
 
 Frontman's Gutenberg tools read complete block attributes and serialize supported changes through WordPress. Its preview can render fixed desktop, tablet, mobile, and custom widths. That makes it useful for checking responsive output, but it does not provide a `theme.json` or Global Styles editor.
 
 Frontman uploads supported attachments through WordPress PHP APIs, not the new browser-side media pipeline. Its upload path directly invokes WordPress attachment and metadata generation APIs, so server-side image editors, registered sizes, and metadata hooks still apply and need separate testing. It also has its own permissioned tool registry rather than the Abilities API. Notes, @mentions, DataViews, the SVG Icon API, and WordPress design tokens are not Frontman integrations. Frontman's static SVG admin-menu icon does not use the new SVG Icon API.
-
-Frontman has low direct coupling to several high-risk 7.1 changes because it does not inject into Gutenberg, depend on jQuery UI, or replace Media Library screens. Lower coupling reduces expected risk; it does not establish compatibility. Frontman should not claim WordPress 7.1 support until its runtime suite passes against the final release.
 
 ## Where Frontman Fits in a WordPress 7.1 Upgrade
 
