@@ -45,7 +45,6 @@ Server restarts can lose active events. Delivery failures produce a fixed warnin
 Application paths emit `[:frontman_server, :mcp, :handoff]` and `[:frontman_server, :mcp, :tool_call, :stop]`.
 Heap subscribes to these domain events and starts bounded delivery tasks. Application handlers do not call Heap directly.
 Telemetry handlers run synchronously, but the Heap subscriber does not await HTTP delivery.
-Tests observe domain outcomes with Heap delivery disabled. Domain events do not prove Heap delivery.
 
 ## Release check
 
