@@ -1,5 +1,5 @@
 ---
-import { getImage } from 'astro:assets'
+import { Picture } from 'astro:assets'
 import gridNetBackground from '../../assets/grid-net-background.svg'
 import demoPoster from '../../../public/images/home-demo-poster.webp'
 
@@ -12,36 +12,12 @@ interface Props {
 
 const { headingLines, description, demoTitle, demoCaption } = Astro.props
 
-const poster = await getImage({
-	src: demoPoster,
-	width: 960,
-	widths: [400, 640, 960, 1280, 1868],
-	format: 'webp',
-	quality: 80
-})
-
-const demoPreview = `
-	<style>
-		* { box-sizing: border-box; }
-		html, body { margin: 0; height: 100%; background: #180d2b; }
-		a { display: grid; place-items: center; height: 100%; position: relative; color: white; }
-		img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
-		span { position: relative; display: grid; place-items: center; width: 80px; height: 80px; border-radius: 50%; background: #fff; color: #291344; box-shadow: 0 0 0 10px rgb(255 255 255 / .18); transition: transform 350ms cubic-bezier(.32,.72,0,1); }
-		a:hover span { transform: scale(1.08); }
-		a:focus-visible { outline: 4px solid white; outline-offset: -8px; }
-		a:active span { transform: scale(.98); }
-		@media (prefers-reduced-motion: reduce) { span { transition: none; } }
-	</style>
-	<a href="https://www.youtube-nocookie.com/embed/-4GD1GYwH8Y?autoplay=1&rel=0" aria-label="Play Frontman editing demo">
-		<img src="${poster.src}" srcset="${poster.srcSet.attribute}" sizes="100vw" width="${demoPoster.width}" height="${demoPoster.height}" loading="eager" fetchpriority="high" decoding="async" alt="Frontman conversation alongside the live storefront preview">
-		<span><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m9 5 11 7-11 7z"/></svg></span>
-	</a>
-`
+const videoId = '-4GD1GYwH8Y'
 ---
 
 <section class="wp-hero">
 	<div class="wp-hero__bg" aria-hidden="true">
-		<img src={gridNetBackground.src} alt="" class="wp-hero__bg-image" width="1440" height="900" fetchpriority="high" />
+		<img src={gridNetBackground.src} alt="" class="wp-hero__bg-image" width="1440" height="900" fetchpriority="low" />
 	</div>
 	<div class="wp-hero__grid">
 		<div class="wp-hero__content">
@@ -56,9 +32,12 @@ const demoPreview = `
 		</div>
 		<figure id="demo" class="wp-demo">
 			<div class="wp-video-wrapper">
-				<iframe
-					src="https://www.youtube-nocookie.com/embed/-4GD1GYwH8Y"
-					srcdoc={demoPreview}
+				<a class="wp-demo__play" href={`https://www.youtube.com/watch?v=${videoId}`} aria-label={`Play ${demoTitle}`}>
+					<Picture src={demoPoster} alt="" width={960} widths={[360, 384, 480, 640, 720, 768, 960, 1280, 1868]} sizes="(max-width: 1023px) calc(100vw - 66px), (max-width: 1200px) calc(52.5vw - 68.4px), 562px" formats={['avif']} fallbackFormat="webp" quality={65} loading="eager" decoding="async" />
+					<span><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m9 5 11 7-11 7z"/></svg></span>
+				</a>
+				<template><iframe
+					src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0`}
 					title={demoTitle}
 					width="960"
 					height="540"
@@ -66,12 +45,25 @@ const demoPreview = `
 					allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
 					referrerpolicy="strict-origin-when-cross-origin"
 					allowfullscreen
-				></iframe>
+				></iframe></template>
 			</div>
 			<figcaption>{demoCaption}</figcaption>
 		</figure>
 	</div>
 </section>
+
+<script>
+	for (const play of document.querySelectorAll<HTMLAnchorElement>('.wp-demo__play')) {
+		play.addEventListener('click', event => {
+			if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+			const template = play.nextElementSibling as HTMLTemplateElement
+			const player = template.content.querySelector('iframe')!.cloneNode(true) as HTMLIFrameElement
+			event.preventDefault()
+			play.replaceWith(player)
+			player.focus()
+		})
+	}
+</script>
 
 <style>
 	@reference "../../styles/global.css";
@@ -97,6 +89,12 @@ const demoPreview = `
 	.wp-demo { min-width: 0; padding: 0.5rem; border-radius: calc(var(--radius-panel) + 0.5rem); background: rgb(255 255 255 / 0.1); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2); scroll-margin-top: 6rem; }
 	.wp-video-wrapper { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--color-surface-border); border-radius: var(--radius-panel); background: var(--color-surface-raised); }
 	iframe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; }
+	.wp-demo__play { display: grid; place-items: center; height: 100%; }
+	.wp-demo__play picture { position: absolute; inset: 0; }
+	.wp-demo__play img { width: 100%; height: 100%; object-fit: cover; }
+	.wp-demo__play span { position: relative; display: grid; place-items: center; width: 80px; height: 80px; border-radius: 50%; background: #fff; color: #291344; box-shadow: 0 0 0 10px rgb(255 255 255 / .18); }
+	.wp-demo__play:is(:hover, :focus-visible) span { transform: scale(1.08); }
+	.wp-demo__play:focus-visible span { outline: 4px solid currentColor; }
 	figcaption { margin: 1rem 0.75rem 0.5rem; font-size: 0.8125rem; line-height: 1.6; color: var(--color-primary-100); }
 
 	@media (max-width: 1023px) {

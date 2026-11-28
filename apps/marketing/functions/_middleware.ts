@@ -1,4 +1,4 @@
-import { markdownPath } from '../src/content/markdownRoutes'
+import { markdownPath, publishedMarkdownPath } from '../src/content/markdownRoutes'
 import { restoreMarkdownHeaders } from '../src/content/markdownResponse'
 
 const agentModeBody = {
@@ -71,7 +71,9 @@ const securityHeaders = {
 	'Referrer-Policy': 'strict-origin-when-cross-origin',
 	'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
 	'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), shared-storage=(), attribution-reporting=()',
-	'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://api.frontman.sh https://www.googletagmanager.com https://www.google-analytics.com https://region1.analytics.google.com; frame-src 'self' https://www.googletagmanager.com https://www.youtube-nocookie.com; worker-src 'self' blob:; base-uri 'self'; form-action 'self'; frame-ancestors 'self' https://rankinpublic.xyz",
+	'Cross-Origin-Opener-Policy': 'same-origin',
+	'Content-Security-Policy-Report-Only': "require-trusted-types-for 'script'",
+	'Content-Security-Policy': "default-src 'self'; script-src 'self' https://www.googletagmanager.com/gtag/ https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/ 'unsafe-inline'; script-src-attr 'none'; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://api.frontman.sh https://www.googletagmanager.com https://www.google-analytics.com https://region1.analytics.google.com https://cloudflareinsights.com/cdn-cgi/rum; frame-src 'self' https://www.googletagmanager.com https://www.youtube-nocookie.com; worker-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'self' https://rankinpublic.xyz",
 }
 const discoveryLink = '</llms.txt>; rel="alternate"; type="text/plain", </llms-full.txt>; rel="alternate"; type="text/plain", </sitemap-index.xml>; rel="sitemap"; type="application/xml", </rss.xml>; rel="alternate"; type="application/rss+xml", </.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json", </openapi.json>; rel="service-desc"; type="application/json", </.well-known/ard.json>; rel="ard"; type="application/json"'
 
@@ -141,6 +143,8 @@ export const onRequest = async (context: PagesContext) => {
 	}
 	if (!alternate || html.status === 404) return html
 	if (html.status >= 300 && html.status < 400 && html.status !== 304) return negotiatedResponse(html, request)
+	// Don't make a browser wait for a second asset it didn't request.
+	if (html.ok && !wantsMarkdown && publishedMarkdownPath(url.pathname)) return negotiatedResponse(html, request, alternate)
 	const markdown = await context.env.ASSETS.fetch(new Request(new URL(alternate, url.origin), { method: 'GET' }))
 	if (!markdown.ok || markdown.headers.get('Content-Type')?.split(';')[0] !== 'text/markdown') return negotiatedResponse(html, request)
 	return negotiatedResponse(wantsMarkdown ? await restoreMarkdownHeaders(markdown) : html, request, alternate)

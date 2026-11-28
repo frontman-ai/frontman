@@ -21,7 +21,7 @@ afterEach(() => {
 
 test('registration belongs to each supported page, not its framework hero', () => {
   for (const page of ['index', 'frameworks']) {
-    expect(source(`../pages/${page}.astro`)).toContain("import { registerHomepageTools } from '../integrations/webmcp.mjs'")
+    expect(source(`../pages/${page}.astro`)).toContain("import('../integrations/webmcp.mjs')")
   }
   expect(source('../components/blocks/hero/HomeCTA.astro')).not.toContain('registerHomepageTools')
 })
@@ -40,7 +40,7 @@ describe.each([
     ])))
     document.defaultView!.confirm = vi.fn(() => false)
     vi.stubEnv('FRONTMAN_API_ORIGIN', 'https://support.invalid')
-    await registerHomepageTools(document)
+    await registerHomepageTools(document, fixture === 'frameworks' ? agentInstructions : undefined)
     const tools = registerTool.mock.calls.map(([tool]) => tool)
     expect(tools.map(tool => tool.name)).toEqual(names)
     const options = { signal: new AbortController().signal }

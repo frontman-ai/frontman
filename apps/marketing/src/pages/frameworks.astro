@@ -47,10 +47,14 @@ const faqJsonLd = {
 <Layout title={SEO.title} description={SEO.description}>
 	<script is:inline type="application/ld+json" set:html={JSON.stringify(faqJsonLd)} />
 	<script>
-		import { registerHomepageTools } from '../integrations/webmcp.mjs'
-		void registerHomepageTools(document).catch((error) => {
-			console.error('[WebMCP] Page tool registration failed.', error)
-		})
+		import { agentInstructions, setupInstallAgent } from '../integrations/install-agent.mjs'
+
+		setupInstallAgent(document)
+		if ('modelContext' in document) {
+			void import('../integrations/webmcp.mjs')
+				.then(({ registerHomepageTools }) => registerHomepageTools(document, agentInstructions))
+				.catch(error => console.error('[WebMCP] Page tool registration failed.', error))
+		}
 	</script>
 	<Hero />
 	<section id="site-type" class="bg-neutral-950 px-6 py-14 text-neutral-100">

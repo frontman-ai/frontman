@@ -4,7 +4,6 @@ import {
   validateQueuedQuestion, validateUnavailableQuestion,
   inputSchema, questionInputSchema,
 } from "virtual:webmcp-validators";
-import { agentInstructions } from "./install-agent.mjs";
 
 function parseWith(validate, value) {
   if (!validate(value)) throw new TypeError("Invalid WebMCP data.");
@@ -19,7 +18,7 @@ function readFeatureText(root, selector) {
   return copy.textContent.replace(/\s+/g, " ").trim();
 }
 
-export function createHomepageTools(document) {
+export function createHomepageTools(document, agentInstructions = {}) {
   const window = document.defaultView;
 
   return [
@@ -196,13 +195,13 @@ export function createHomepageTools(document) {
   ];
 }
 
-export async function registerHomepageTools(document) {
+export async function registerHomepageTools(document, agentInstructions = {}) {
   if (typeof document.modelContext?.registerTool !== "function") return;
   if (!["/", "/frameworks/", "/frameworks"].includes(document.defaultView.location.pathname)) return;
 
   const registration = new AbortController();
   try {
-    for (const tool of createHomepageTools(document)) {
+    for (const tool of createHomepageTools(document, agentInstructions)) {
       await document.modelContext.registerTool(tool, { signal: registration.signal });
     }
   } catch (error) {

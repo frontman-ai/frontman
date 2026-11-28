@@ -39,6 +39,20 @@ const markdownAt = (path: string) => path === '/' ? '/index.md' : `${path.replac
 const canonicalLink = (path: string) => `<https://frontman.sh${path}>; rel="canonical"`
 
 describe('Markdown routing through real prerendered assets', () => {
+	it('serves the homepage and advertises its Markdown without fetching it for browsers', async () => {
+		const request = new Request('https://frontman.sh/', { headers: { Accept: 'text/html' } })
+		const assets: string[] = []
+		const fetchAndRecord = (asset: Request) => {
+			assets.push(new URL(asset.url).pathname)
+			return fetchAsset(asset)
+		}
+		const response = await onRequest({ request, next: () => fetchAndRecord(request), env: { ASSETS: { fetch: fetchAndRecord } } })
+		expect(response.status).toBe(200)
+		expect(response.headers.get('Content-Type')).toContain('text/html')
+		expect(response.headers.get('Link')).toContain('</index.md>; rel="alternate"; type="text/markdown"')
+		expect(assets).toEqual(['/'])
+	})
+
 	it('restores canonical HTTP links on every published direct and negotiated alternate', async () => {
 		expect(docPaths.length).toBeGreaterThan(0)
 		for (const path of alternatePaths) {

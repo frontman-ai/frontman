@@ -15,8 +15,8 @@ describe('ChatGPT landing page production HTML', () => {
 		const document = documentFor('chatgpt')
 		expect(document.querySelectorAll('h1')).toHaveLength(1)
 		expect(document.querySelector('h1')?.textContent).toContain('From ChatGPT.')
-		expect(document.querySelector('iframe')?.getAttribute('src')).toBe(
-			'https://www.youtube-nocookie.com/embed/-4GD1GYwH8Y'
+		expect(document.querySelector<HTMLTemplateElement>('#demo template')?.content.querySelector('iframe')?.getAttribute('src')).toBe(
+			'https://www.youtube-nocookie.com/embed/-4GD1GYwH8Y?autoplay=1&rel=0'
 		)
 		expect(document.querySelector('#demo figcaption')?.textContent).toContain('WordPress editor in action')
 		expect(document.querySelector('[rel="canonical"]')?.getAttribute('href')).toBe('https://frontman.sh/chatgpt/')
@@ -34,11 +34,11 @@ describe('ChatGPT landing page production HTML', () => {
 			expect(grid?.children[0].querySelector('.wp-actions .button')).not.toBeNull()
 			expect(grid?.children[1].id).toBe('demo')
 
-			const preview = new JSDOM(hero?.querySelector('iframe')?.getAttribute('srcdoc') ?? '').window.document
-			expect(preview.querySelector('img')?.getAttribute('srcset')).toBeTruthy()
-			expect(preview.querySelector('img')?.getAttribute('loading')).toBe('eager')
-			expect(preview.querySelector('a')?.getAttribute('href')).toBe(
-				'https://www.youtube-nocookie.com/embed/-4GD1GYwH8Y?autoplay=1&rel=0'
+			expect(hero?.querySelector('iframe')).toBeNull()
+			const preview = hero?.querySelector('#demo a')
+			expect(preview?.querySelector('img')?.getAttribute('srcset')).toBeTruthy()
+			expect(preview?.getAttribute('href')).toBe(
+				'https://www.youtube.com/watch?v=-4GD1GYwH8Y'
 			)
 		}
 		const home = documentFor('')
