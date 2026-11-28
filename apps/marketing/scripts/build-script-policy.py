@@ -58,8 +58,6 @@ def build():
             if page.hashes:
                 raise ValueError(f"{path}: executable script without head")
             continue
-        # A Pages Function can return this document without the static asset
-        # headers. Enforce the page's own hashes before any script in its head.
         line, column = page.head
         offset = sum(map(len, html.splitlines(keepends=True)[:line])) + column
         page_policy = directive.replace("'unsafe-inline'", " ".join(sorted(page.hashes))).strip()

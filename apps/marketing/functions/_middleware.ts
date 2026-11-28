@@ -143,7 +143,6 @@ export const onRequest = async (context: PagesContext) => {
 	}
 	if (!alternate || html.status === 404) return html
 	if (html.status >= 300 && html.status < 400 && html.status !== 304) return negotiatedResponse(html, request)
-	// Don't make a browser wait for a second asset it didn't request.
 	if (html.ok && !wantsMarkdown && publishedMarkdownPath(url.pathname)) return negotiatedResponse(html, request, alternate)
 	const markdown = await context.env.ASSETS.fetch(new Request(new URL(alternate, url.origin), { method: 'GET' }))
 	if (!markdown.ok || markdown.headers.get('Content-Type')?.split(';')[0] !== 'text/markdown') return negotiatedResponse(html, request)

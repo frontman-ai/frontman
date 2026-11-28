@@ -1,4 +1,3 @@
-// These alternates are unconditional build outputs, unlike paths inferred from /docs/.
 export function publishedMarkdownPath(pathname: string): string | undefined {
 	const path = pathname.replace(/\/$/, '') || '/'
 	switch (path) {
