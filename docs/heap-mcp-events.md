@@ -48,10 +48,7 @@ Full or unavailable supervisors drop events. HTTP failures also drop events.
 Server restarts can lose active events. Delivery failures produce a fixed warning without event contents.
 This is best-effort product analytics, not an audit log.
 
-The old Oban worker entry point remains only for jobs persisted before this change.
-Those jobs get one delivery attempt when their stored app ID matches the current configuration.
-The worker completes failed deliveries without another retry. New events never enter Oban.
-Remove the legacy entry point after the old jobs drain.
+There is no legacy Oban worker interface. Any unfinished jobs referencing the old worker cannot deliver after deployment.
 
 The `[:frontman_server, :heap, :event]` telemetry event exposes the allowlisted event before delivery admission.
 It contains `event`, `identity`, and `properties`. It does not prove admission or delivery.

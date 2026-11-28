@@ -1,6 +1,5 @@
 defmodule FrontmanServer.Observability.Heap do
   @moduledoc "Delivers signed-in MCP events to the same Heap identity as the embedded client."
-  use Oban.Worker, queue: :default, max_attempts: 1
   require Logger
 
   alias FrontmanServer.Observability.MCPHandoff
@@ -49,16 +48,6 @@ defmodule FrontmanServer.Observability.Heap do
   def client("https://claude.ai/oauth/mcp-oauth-client-metadata"), do: "claude"
   def client("https://chatgpt.com/oauth/client.json"), do: "chatgpt"
   def client(_), do: "unknown"
-
-  @doc "Retained only to drain jobs persisted before task-based delivery."
-  @impl true
-  def perform(%Oban.Job{args: payload}) do
-    if payload["app_id"] == Application.get_env(:frontman_server, :heap_app_id) do
-      post(payload)
-    end
-
-    :ok
-  end
 
   defp track(name, user_id, properties) do
     :telemetry.execute([:frontman_server, :heap, :event], %{count: 1}, %{
