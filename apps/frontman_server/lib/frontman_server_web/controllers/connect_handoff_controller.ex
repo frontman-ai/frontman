@@ -13,6 +13,7 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     pending = %{
       "external_auth_id" => id,
       "ref" => ref,
+      "onboarding_attempt_id" => Ecto.UUID.generate(),
       "started_at" => System.system_time(:second),
       "user_id" => conn.assigns.current_scope && conn.assigns.current_scope.user.id
     }
@@ -129,10 +130,19 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     conn = checkout_return(conn, params)
 
     case pending(conn, ref) do
-      {:ok, _pending} ->
+      {:ok, pending} ->
         status = Billing.subscription_access(conn.assigns.current_scope)
-        HandoffEvent.access(conn.assigns.current_scope, :checkpoint, status)
-        render_checkpoint(conn, ref, status)
+        sites = WordPress.list_sites(conn.assigns.current_scope)
+        selected = selected_page_site(sites, get_session(conn, :setup_site_id))
+        setup = ConnectHandoff.setup(sites, selected, status)
+
+        HandoffEvent.access(
+          conn.assigns.current_scope,
+          :checkpoint,
+          event_context(conn, pending, setup)
+        )
+
+        render_checkpoint(conn, ref, status, sites, selected, setup)
 
       :error ->
         invalid_handoff(conn, :checkpoint)
@@ -145,13 +155,17 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     case pending(conn, ref) do
       {:ok, pending} ->
         status = Billing.subscription_access(conn.assigns.current_scope)
+        sites = WordPress.list_sites(conn.assigns.current_scope)
+        selected = selected_from_sites(sites, params["site_id"])
+        setup = ConnectHandoff.setup(sites, selected, status)
+        context = event_context(conn, pending, setup)
 
-        case {status, selected_site(conn, params["site_id"])} do
-          {{:allowed, _status}, %{id: id}} ->
-            conn |> put_session(:setup_site_id, id) |> complete_pending(pending)
+        case setup do
+          {:return_to_assistant, :none} ->
+            conn |> put_session(:setup_site_id, selected.id) |> complete_pending(pending, context)
 
-          {status, _site} ->
-            record_blocked_access(conn.assigns.current_scope, status)
+          _ ->
+            HandoffEvent.access(conn.assigns.current_scope, :completion, context)
 
             conn
             |> put_flash(
@@ -159,7 +173,7 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
               "Connect a site and activate assistant access before continuing."
             )
             |> put_status(:forbidden)
-            |> render_checkpoint(ref, status)
+            |> render_checkpoint(ref, status, sites, selected, setup)
         end
 
       :error ->
@@ -185,19 +199,33 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
 
   def switch_account(conn, _params), do: expired(conn)
 
-  defp render_checkpoint(%{params: %{"checkout" => "success"}} = conn, ref, {:allowed, _}) do
+  defp render_checkpoint(conn, ref, status) do
+    sites = WordPress.list_sites(conn.assigns.current_scope)
+    selected = selected_page_site(sites, get_session(conn, :setup_site_id))
+
+    render_checkpoint(
+      conn,
+      ref,
+      status,
+      sites,
+      selected,
+      ConnectHandoff.setup(sites, selected, status)
+    )
+  end
+
+  defp render_checkpoint(
+         %{params: %{"checkout" => "success"}} = conn,
+         ref,
+         {:allowed, _},
+         _sites,
+         _selected,
+         _setup
+       ) do
     redirect(conn, to: journey_path(ref))
   end
 
-  defp render_checkpoint(conn, ref, status) do
+  defp render_checkpoint(conn, ref, status, sites, selected, {setup_step, blocker}) do
     scope = conn.assigns.current_scope
-    sites = WordPress.list_sites(scope)
-
-    selected =
-      case sites do
-        [site] -> site
-        sites -> selected_from_sites(sites, get_session(conn, :setup_site_id))
-      end
 
     offers =
       case {selected, status, conn.params["checkout"]} do
@@ -219,11 +247,12 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
       ref: ref,
       sites: sites,
       selected: selected,
+      setup_step: setup_step,
+      blocker: blocker,
       page_url: checkpoint_path(ref, status, conn.params["checkout"]),
       offers: offers,
       has_customer: Billing.has_customer?(scope),
       revision: revision(scope, sites, status),
-      access_status: status,
       page_title: "Connect your WordPress site"
     )
   end
@@ -231,6 +260,9 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
   defp selected_site(conn, id) do
     selected_from_sites(WordPress.list_sites(conn.assigns.current_scope), id)
   end
+
+  defp selected_page_site([site], _id), do: site
+  defp selected_page_site(sites, id), do: selected_from_sites(sites, id)
 
   defp selected_from_sites(sites, id) do
     case sites do
@@ -299,21 +331,21 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     |> render(:expired, page_title: "Resume your connection")
   end
 
-  defp complete_pending(conn, pending) do
+  defp complete_pending(conn, pending, context) do
     with {:ok, url} <-
            FrontmanServer.Accounts.complete_oauth2(
              conn.assigns.current_scope,
              pending["external_auth_id"]
            ),
          true <- FrontmanServerWeb.MCP.trusted_redirect?(url) do
-      HandoffEvent.redirected(conn.assigns.current_scope)
+      HandoffEvent.redirected(conn.assigns.current_scope, context)
 
       conn
       |> delete_session(:connect_handoff)
       |> redirect(external: url)
     else
       _ ->
-        HandoffEvent.authorization_failed(conn.assigns.current_scope)
+        HandoffEvent.authorization_failed(conn.assigns.current_scope, context)
 
         conn
         |> put_flash(
@@ -328,10 +360,14 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     end
   end
 
-  defp record_blocked_access(_scope, {:allowed, _}), do: :ok
-
-  defp record_blocked_access(scope, status),
-    do: HandoffEvent.access(scope, :completion, status)
+  defp event_context(conn, pending, {setup_step, blocker}) do
+    %{
+      setup_step: setup_step,
+      blocker: blocker,
+      onboarding_attempt_id: pending["onboarding_attempt_id"],
+      checkout_returned: conn.params["checkout"] in ["success", "cancel"]
+    }
+  end
 
   defp invalid_handoff(conn, stage) do
     HandoffEvent.invalid(conn.assigns.current_scope, stage)

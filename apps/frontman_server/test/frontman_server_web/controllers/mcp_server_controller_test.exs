@@ -39,6 +39,10 @@ defmodule FrontmanServerWeb.McpServerControllerTest do
   end
 
   test "the MCP endpoint challenges unauthenticated requests before parsing" do
+    event = [:frontman_server, :heap, :event]
+    handler = :telemetry_test.attach_event_handlers(self(), [event])
+    on_exit(fn -> :telemetry.detach(handler) end)
+
     for version <- ["2025-06-18", "2026-07-28"],
         authorization <- [[], [{"authorization", "Bearer unverified"}]] do
       response =
@@ -52,6 +56,8 @@ defmodule FrontmanServerWeb.McpServerControllerTest do
 
       assert response.headers["x-request-id"] != nil
     end
+
+    refute_received {^event, ^handler, _, _}
   end
 
   test "valid-looking bearer cannot authenticate discovery" do

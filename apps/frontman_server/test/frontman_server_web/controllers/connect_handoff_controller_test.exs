@@ -1,11 +1,11 @@
 defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
   use FrontmanServerWeb.ConnCase, async: false
-  use Oban.Testing, repo: FrontmanServer.Repo
 
   import FrontmanServer.Test.Fixtures.Accounts
   import FrontmanServer.BillingFixtures
   import FrontmanServer.StripeIntegrationCase
 
+  alias FrontmanServer.Observability.Heap
   alias FrontmanServer.Repo
   alias FrontmanServer.WordPress.Connection
 
@@ -20,6 +20,8 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
     assert redirected_to(conn) == "/users/log-in"
     pending = get_session(conn, :connect_handoff)
     assert pending["external_auth_id"] == "unverified-request"
+    assert {:ok, _} = Ecto.UUID.cast(pending["onboarding_attempt_id"])
+    refute pending["onboarding_attempt_id"] in [pending["ref"], pending["external_auth_id"]]
     conn = conn |> recycle() |> get("/users/log-in")
     conn = conn |> recycle() |> post("/users/log-in", user: %{token: token})
     assert redirected_to(conn) == "/auth/mcp/workos/pending?ref=#{pending["ref"]}"
@@ -39,6 +41,9 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
 
     assert conn.resp_body =~ ~s(name="_csrf_token")
     assert conn.resp_body =~ ~s(name="ref" value="#{pending["ref"]}")
+
+    assert get_session(conn, :connect_handoff)["onboarding_attempt_id"] ==
+             pending["onboarding_attempt_id"]
   end
 
   test "assistant login context requires a live session-backed handoff", %{conn: conn} do
@@ -220,6 +225,7 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
     first = get_session(conn, :connect_handoff)
     conn = conn |> recycle() |> get("/auth/mcp/workos?external_auth_id=second")
     second = get_session(conn, :connect_handoff)
+    refute first["onboarding_attempt_id"] == second["onboarding_attempt_id"]
 
     for {pending, ref} <- [
           {second, first["ref"]},
@@ -358,7 +364,8 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
 
   test "rechecks subscription changes and records handoff telemetry", %{conn: conn} do
     event = [:frontman_server, :mcp, :handoff]
-    handler = :telemetry_test.attach_event_handlers(self(), [event])
+    heap_event = [:frontman_server, :heap, :event]
+    handler = :telemetry_test.attach_event_handlers(self(), [event, heap_event])
     on_exit(fn -> :telemetry.detach(handler) end)
 
     user = user_fixture()
@@ -381,20 +388,19 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
                       reason: :ineligible_subscription
                     }}
 
-    assert [%Oban.Job{args: payload}] =
-             all_enqueued(worker: FrontmanServer.Observability.Heap)
+    assert_receive {^heap_event, ^handler, %{count: 1}, payload}
+    assert payload.identity == user.id
+    assert payload.event == "mcp_handoff"
 
-    assert payload["identity"] == user.id
-    assert payload["event"] == "mcp_handoff"
-    assert payload["app_id"] == "handoff-test"
-    assert {:ok, _} = Ecto.UUID.cast(payload["idempotency_key"])
-    assert {:ok, _, 0} = DateTime.from_iso8601(payload["timestamp"])
-
-    assert payload["properties"] == %{
-             "stage" => "checkpoint",
-             "outcome" => "blocked",
-             "reason" => "ineligible_subscription",
-             "client" => "unknown"
+    assert payload.properties == %{
+             stage: :checkpoint,
+             outcome: :blocked,
+             reason: :ineligible_subscription,
+             client: :unknown,
+             setup_step: :access,
+             blocker: :subscription_inactive,
+             checkout_returned: false,
+             onboarding_attempt_id: pending["onboarding_attempt_id"]
            }
 
     subscription = subscription |> Ecto.Changeset.change(status: "trialing") |> Repo.update!()
@@ -466,6 +472,9 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
   test "polling reports persisted revisions without authorizing or consuming the request", %{
     conn: conn
   } do
+    event = [:frontman_server, :mcp, :handoff]
+    handler = :telemetry_test.attach_event_handlers(self(), [event])
+    on_exit(fn -> :telemetry.detach(handler) end)
     user = user_fixture()
     conn = conn |> log_in_user(user) |> get("/auth/mcp/workos?external_auth_id=private")
     pending = get_session(conn, :connect_handoff)
@@ -485,6 +494,110 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
            |> recycle()
            |> get("/wordpress/connect/status", ref: "wrong")
            |> json_response(200) == %{"expired" => true}
+
+    refute_receive {^event, ^handler, _, _}
+  end
+
+  test "site decisions drive checkpoint and rejected completion events", %{conn: conn} do
+    event = [:frontman_server, :mcp, :handoff]
+    handler = :telemetry_test.attach_event_handlers(self(), [event])
+    on_exit(fn -> :telemetry.detach(handler) end)
+    user = user_fixture()
+    subscription_for_scope_fixture(user_scope_fixture(user))
+    started = conn |> log_in_user(user) |> get("/auth/mcp/workos?external_auth_id=private")
+    pending = get_session(started, :connect_handoff)
+    attempt = pending["onboarding_attempt_id"]
+
+    for method <- [:get, :post] do
+      result =
+        started
+        |> recycle()
+        |> dispatch(@endpoint, method, "/auth/mcp/workos/pending", %{ref: pending["ref"]})
+
+      assert html_response(result, if(method == :get, do: 200, else: 403)) =~
+               ~s(id="connect-no-sites")
+
+      assert_receive {^event, ^handler, %{count: 1},
+                      %{
+                        outcome: :blocked,
+                        setup_step: :site,
+                        blocker: :site_required,
+                        onboarding_attempt_id: ^attempt,
+                        checkout_returned: false
+                      }}
+    end
+
+    site = insert_site(user)
+    insert_site(user)
+    foreign = insert_site(user_fixture())
+
+    for site_id <- [nil, foreign.id, "invalid"] do
+      rejected =
+        started
+        |> recycle()
+        |> post("/auth/mcp/workos/pending", ref: pending["ref"], site_id: site_id)
+
+      assert html_response(rejected, 403) =~ ~s(id="connect-select-site")
+
+      assert_receive {^event, ^handler, %{count: 1},
+                      %{
+                        stage: :completion,
+                        outcome: :blocked,
+                        setup_step: :site,
+                        blocker: :site_selection_required,
+                        onboarding_attempt_id: ^attempt
+                      }}
+    end
+
+    selected =
+      started
+      |> recycle()
+      |> post("/wordpress/connect/site", ref: pending["ref"], site_id: site.id)
+
+    assert get_session(selected, :connect_handoff) == pending
+    shown = selected |> recycle() |> get(redirected_to(selected))
+    assert html_response(shown, 200) =~ ~s(id="connect-continue")
+
+    assert_receive {^event, ^handler, %{count: 1},
+                    %{
+                      stage: :checkpoint,
+                      outcome: :allowed,
+                      setup_step: :return_to_assistant,
+                      blocker: :none,
+                      onboarding_attempt_id: ^attempt
+                    }}
+  end
+
+  test "checkout return context does not confer subscription access", %{conn: conn} do
+    event = [:frontman_server, :mcp, :handoff]
+    handler = :telemetry_test.attach_event_handlers(self(), [event])
+    on_exit(fn -> :telemetry.detach(handler) end)
+    user = user_fixture()
+    insert_site(user)
+    started = conn |> log_in_user(user) |> get("/auth/mcp/workos?external_auth_id=private")
+    pending = get_session(started, :connect_handoff)
+    attempt = pending["onboarding_attempt_id"]
+
+    for checkout <- ["success", "cancel"] do
+      returned =
+        started
+        |> recycle()
+        |> get("/auth/mcp/workos/pending", ref: pending["ref"], checkout: checkout)
+
+      assert html_response(returned, 200) =~ ~s(id="connect-access")
+      refute returned.resp_body =~ ~s(id="connect-continue")
+      assert get_session(returned, :connect_handoff) == pending
+
+      assert_receive {^event, ^handler, %{count: 1},
+                      %{
+                        stage: :checkpoint,
+                        outcome: :blocked,
+                        setup_step: :access,
+                        blocker: :subscription_required,
+                        checkout_returned: true,
+                        onboarding_attempt_id: ^attempt
+                      }}
+    end
   end
 
   test "scrubs request and referrer from Sentry", %{conn: conn} do
@@ -499,6 +612,68 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
     assert scrubbed.params == %{}
     refute inspect(scrubbed.req_headers) =~ "private"
     refute inspect(Sentry.PlugContext.build_request_interface_data(conn, [])) =~ "private"
+  end
+
+  test "handoff still responds when analytics capacity is full or unavailable", %{conn: conn} do
+    supervisor = FrontmanServer.HeapSupervisor
+    previous = Application.fetch_env!(:frontman_server, :heap_app_id)
+    parent = self()
+
+    children =
+      for _ <- 1..8 do
+        {:ok, pid} =
+          Task.Supervisor.start_child(supervisor, fn ->
+            send(parent, {:ready, self()})
+
+            receive do
+              :finish -> :ok
+            after
+              60_000 -> :ok
+            end
+          end)
+
+        assert_receive {:ready, ^pid}
+        pid
+      end
+
+    on_exit(fn ->
+      Application.put_env(:frontman_server, :heap_app_id, previous)
+      Enum.each(children, &send(&1, :finish))
+    end)
+
+    Application.put_env(:frontman_server, :heap_app_id, "never-delivered-capacity-test")
+    user = user_fixture()
+    started = conn |> log_in_user(user) |> get("/auth/mcp/workos?external_auth_id=private")
+    path = redirected_to(started)
+    shown = started |> recycle() |> get(path)
+    assert html_response(shown, 200) =~ ~s(id="connect-no-sites")
+    assert length(Task.Supervisor.children(supervisor)) == 8
+
+    assert {:error, :capacity} =
+             Heap.tool_call_completed(
+               user.id,
+               "unknown",
+               :discovery,
+               :success
+             )
+
+    :ok = Supervisor.terminate_child(FrontmanServer.Supervisor, supervisor)
+
+    try do
+      shown = started |> recycle() |> get(path)
+      assert html_response(shown, 200) =~ ~s(id="connect-no-sites")
+
+      assert {:error, :unavailable} =
+               Heap.tool_call_completed(
+                 user.id,
+                 "unknown",
+                 :discovery,
+                 :success
+               )
+    after
+      Application.put_env(:frontman_server, :heap_app_id, previous)
+      assert {:ok, _} = Supervisor.restart_child(FrontmanServer.Supervisor, supervisor)
+    end
   end
 
   defp insert_site(user) do

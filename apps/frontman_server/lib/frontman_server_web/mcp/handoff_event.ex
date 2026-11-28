@@ -4,25 +4,34 @@ defmodule FrontmanServerWeb.MCP.HandoffEvent do
 
   alias FrontmanServer.Observability.MCPHandoff
 
-  def access(scope, stage, {:allowed, _}),
-    do: emit(scope, stage, :allowed, :eligible_subscription)
+  def access(scope, stage, context) do
+    {outcome, reason} =
+      case context.blocker do
+        :none -> {:allowed, :eligible_subscription}
+        :subscription_required -> {:blocked, :no_subscription}
+        :subscription_inactive -> {:blocked, :ineligible_subscription}
+        blocker -> {:blocked, blocker}
+      end
 
-  def access(scope, stage, :none), do: emit(scope, stage, :blocked, :no_subscription)
+    emit(scope, stage, outcome, reason, context)
+  end
 
-  def access(scope, stage, {:inactive, _}),
-    do: emit(scope, stage, :blocked, :ineligible_subscription)
+  def redirected(scope, context), do: emit(scope, :completion, :redirected, :authorized, context)
 
-  def redirected(scope), do: emit(scope, :completion, :redirected, :authorized)
-  def authorization_failed(scope), do: emit(scope, :completion, :failed, :authorization_failed)
-  def invalid(scope, stage), do: emit(scope, stage, :failed, :invalid_request)
+  def authorization_failed(scope, context),
+    do: emit(scope, :completion, :failed, :authorization_failed, context)
 
-  defp emit(scope, stage, outcome, reason) do
-    event = %MCPHandoff{
-      stage: stage,
-      outcome: outcome,
-      reason: reason,
-      user_id: scope && scope.user.id
-    }
+  def invalid(scope, stage), do: emit(scope, stage, :failed, :invalid_request, %{})
+
+  defp emit(scope, stage, outcome, reason, context) do
+    event =
+      %MCPHandoff{
+        stage: stage,
+        outcome: outcome,
+        reason: reason,
+        user_id: scope && scope.user.id
+      }
+      |> struct!(context)
 
     :telemetry.execute(MCPHandoff.telemetry_name(), %{count: 1}, event)
 
