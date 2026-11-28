@@ -24,11 +24,7 @@ defmodule FrontmanServer.Observability.Heap do
       event.user_id,
       Map.take(event, [
         :stage,
-        :outcome,
-        :reason,
-        :client,
-        :setup_step,
-        :blocker,
+        :status,
         :checkout_returned,
         :onboarding_attempt_id
       ])

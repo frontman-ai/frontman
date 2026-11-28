@@ -2,9 +2,9 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
   use FrontmanServerWeb, :controller
 
   alias FrontmanServer.Billing
+  alias FrontmanServer.Observability.MCPHandoff
   alias FrontmanServer.WordPress
   alias FrontmanServerWeb.{ConnectHandoff, UserAuth}
-  alias FrontmanServerWeb.MCP.HandoffEvent
 
   def create(conn, %{"external_auth_id" => id})
       when is_binary(id) and byte_size(id) > 0 and byte_size(id) <= 512 do
@@ -134,13 +134,8 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
         status = Billing.subscription_access(conn.assigns.current_scope)
         sites = WordPress.list_sites(conn.assigns.current_scope)
         selected = selected_page_site(sites, get_session(conn, :setup_site_id))
-        setup = ConnectHandoff.setup(sites, selected, status)
-
-        HandoffEvent.access(
-          conn.assigns.current_scope,
-          :checkpoint,
-          event_context(conn, pending, setup)
-        )
+        {_, blocker} = setup = ConnectHandoff.setup(sites, selected, status)
+        record_handoff(conn, pending, :checkpoint, blocker)
 
         render_checkpoint(conn, ref, status, sites, selected, setup)
 
@@ -157,15 +152,14 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
         status = Billing.subscription_access(conn.assigns.current_scope)
         sites = WordPress.list_sites(conn.assigns.current_scope)
         selected = selected_from_sites(sites, params["site_id"])
-        setup = ConnectHandoff.setup(sites, selected, status)
-        context = event_context(conn, pending, setup)
+        {_, blocker} = setup = ConnectHandoff.setup(sites, selected, status)
 
         case setup do
           {:return_to_assistant, :none} ->
-            conn |> put_session(:setup_site_id, selected.id) |> complete_pending(pending, context)
+            conn |> put_session(:setup_site_id, selected.id) |> complete_pending(pending)
 
           _ ->
-            HandoffEvent.access(conn.assigns.current_scope, :completion, context)
+            record_handoff(conn, pending, :completion, blocker)
 
             conn
             |> put_flash(
@@ -331,21 +325,21 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     |> render(:expired, page_title: "Resume your connection")
   end
 
-  defp complete_pending(conn, pending, context) do
+  defp complete_pending(conn, pending) do
     with {:ok, url} <-
            FrontmanServer.Accounts.complete_oauth2(
              conn.assigns.current_scope,
              pending["external_auth_id"]
            ),
          true <- FrontmanServerWeb.MCP.trusted_redirect?(url) do
-      HandoffEvent.redirected(conn.assigns.current_scope, context)
+      record_handoff(conn, pending, :completion, :redirected)
 
       conn
       |> delete_session(:connect_handoff)
       |> redirect(external: url)
     else
       _ ->
-        HandoffEvent.authorization_failed(conn.assigns.current_scope, context)
+        record_handoff(conn, pending, :completion, :authorization_failed)
 
         conn
         |> put_flash(
@@ -360,17 +354,20 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     end
   end
 
-  defp event_context(conn, pending, {setup_step, blocker}) do
-    %{
-      setup_step: setup_step,
-      blocker: blocker,
+  defp record_handoff(conn, pending, stage, status) do
+    event = %MCPHandoff{
+      stage: stage,
+      status: if(status == :none, do: :ready, else: status),
+      user_id: conn.assigns.current_scope && conn.assigns.current_scope.user.id,
       onboarding_attempt_id: pending["onboarding_attempt_id"],
       checkout_returned: conn.params["checkout"] in ["success", "cancel"]
     }
+
+    :telemetry.execute(MCPHandoff.telemetry_name(), %{count: 1}, event)
   end
 
   defp invalid_handoff(conn, stage) do
-    HandoffEvent.invalid(conn.assigns.current_scope, stage)
+    record_handoff(conn, %{}, stage, :invalid_request)
     expired(conn)
   end
 

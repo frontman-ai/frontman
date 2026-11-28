@@ -318,15 +318,7 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
 
       pending = get_session(started, :connect_handoff)
 
-      {shown, log} =
-        ExUnit.CaptureLog.with_log([level: :info], fn ->
-          started |> recycle() |> get(redirected_to(started))
-        end)
-
-      expected_reason =
-        if status == "none", do: "no_subscription", else: "ineligible_subscription"
-
-      assert log =~ "MCP handoff stage=checkpoint outcome=blocked reason=#{expected_reason}"
+      shown = started |> recycle() |> get(redirected_to(started))
       assert html_response(shown, 200) =~ ~s(id="connect-access")
       refute shown.resp_body =~ ~s(id="connect-continue")
 
@@ -387,11 +379,7 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
                     %MCPHandoff{
                       user_id: ^user_id,
                       stage: :checkpoint,
-                      outcome: :blocked,
-                      reason: :ineligible_subscription,
-                      client: :unknown,
-                      setup_step: :access,
-                      blocker: :subscription_inactive,
+                      status: :subscription_inactive,
                       checkout_returned: false,
                       onboarding_attempt_id: ^attempt
                     }}
@@ -402,7 +390,7 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
     assert active.resp_body =~ ~s(id="connect-continue")
 
     assert_receive {^event, ^handler, %{count: 1},
-                    %{user_id: ^user_id, stage: :checkpoint, outcome: :allowed, client: :unknown}}
+                    %{user_id: ^user_id, stage: :checkpoint, status: :ready}}
 
     subscription = subscription |> Ecto.Changeset.change(status: "canceled") |> Repo.update!()
     blocked = active |> recycle() |> post("/auth/mcp/workos/pending", ref: pending["ref"])
@@ -412,8 +400,7 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
                     %{
                       user_id: ^user_id,
                       stage: :completion,
-                      outcome: :blocked,
-                      reason: :ineligible_subscription
+                      status: :subscription_inactive
                     }}
 
     assert get_session(blocked, :connect_handoff) == pending
@@ -430,8 +417,7 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
                     %{
                       user_id: ^user_id,
                       stage: :completion,
-                      outcome: :failed,
-                      reason: :authorization_failed
+                      status: :authorization_failed
                     }}
   end
 
@@ -512,9 +498,7 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
 
       assert_receive {^event, ^handler, %{count: 1},
                       %{
-                        outcome: :blocked,
-                        setup_step: :site,
-                        blocker: :site_required,
+                        status: :site_required,
                         onboarding_attempt_id: ^attempt,
                         checkout_returned: false
                       }}
@@ -535,9 +519,7 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
       assert_receive {^event, ^handler, %{count: 1},
                       %{
                         stage: :completion,
-                        outcome: :blocked,
-                        setup_step: :site,
-                        blocker: :site_selection_required,
+                        status: :site_selection_required,
                         onboarding_attempt_id: ^attempt
                       }}
     end
@@ -554,9 +536,7 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
     assert_receive {^event, ^handler, %{count: 1},
                     %{
                       stage: :checkpoint,
-                      outcome: :allowed,
-                      setup_step: :return_to_assistant,
-                      blocker: :none,
+                      status: :ready,
                       onboarding_attempt_id: ^attempt
                     }}
   end
@@ -584,9 +564,7 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
       assert_receive {^event, ^handler, %{count: 1},
                       %{
                         stage: :checkpoint,
-                        outcome: :blocked,
-                        setup_step: :access,
-                        blocker: :subscription_required,
+                        status: :subscription_required,
                         checkout_returned: true,
                         onboarding_attempt_id: ^attempt
                       }}

@@ -7,16 +7,18 @@ The client build uses `VITE_HEAP_APP_ID`. Production deployment reads this value
 
 | Event | Meaning | Properties |
 | --- | --- | --- |
-| `mcp_handoff` | A server checkpoint decision or authorization continuation outcome | `stage`, `outcome`, `reason`, `client`, `setup_step`, `blocker`, `checkout_returned`, `onboarding_attempt_id` |
+| `mcp_handoff` | A server checkpoint decision or authorization continuation outcome | `stage`, `status`, `checkout_returned`, `onboarding_attempt_id` |
 | `mcp_tool_call_completed` | An authenticated tool handler returned success or failure | `client`, `tool_category`, `outcome` |
 
-`setup_step` is `site`, `access`, or `return_to_assistant`. The page and continuation handler use the same decision.
-`blocker` is `site_required`, `site_selection_required`, `subscription_required`, `subscription_inactive`, or `none`.
+`stage` is `checkpoint` or `completion`.
+`status` is `site_required`, `site_selection_required`, `subscription_required`, `subscription_inactive`, `ready`, `redirected`, `authorization_failed`, or `invalid_request`.
+The page and continuation handler use the existing setup decision. Its `none` blocker becomes `ready`.
+The telemetry struct also carries `user_id`, which Heap uses as its identity rather than an event property.
 Missing or invalid site selections produce blocked completion events. Automatic status polls produce no events.
 
 Each handoff receives a random `onboarding_attempt_id`. Login, site selection, and checkout return preserve the existing handoff.
 Invalid requests have no trusted attempt attribution. Checkout return is context, not proof of payment.
-A `redirected` outcome means that Frontman issued the WorkOS continuation redirect, not that the assistant connected.
+A `redirected` status means that Frontman issued the WorkOS continuation redirect, not that the assistant connected.
 
 Initialization-only visibility is deferred. Neither `initialize` nor `server/discover` emits a Heap event.
 Tool discovery through `tools/list` produces no tool-call event. `list_sites` calls use category `discovery`.
@@ -27,7 +29,7 @@ Protocol errors and tool responses with `isError` produce outcome `failure`.
 
 Only known ChatGPT and Claude metadata URLs from validated token client IDs select an assistant label.
 
-Other IDs remain `unknown`, including opaque registrations with self-declared assistant names. Hosted handoff events also remain `unknown`.
+Other IDs remain `unknown`, including opaque registrations with self-declared assistant names. Hosted handoff events have no client attribution.
 Downstream events do not claim a link to a handoff attempt. There is no reliable WorkOS join between these stages.
 
 Activation is the first `mcp_tool_call_completed` with `tool_category=wordpress` and `outcome=success` for a user.
