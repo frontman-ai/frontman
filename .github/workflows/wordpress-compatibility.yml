@@ -122,7 +122,7 @@ jobs:
 
       - name: Set up SDK integration toolchain
         if: env.FRONTMAN_REQUIRE_WP_SDK == '1'
-        uses: jdx/mise-action@82a612c5ab8bcda7cc5db6b7e81a8e7584c3dc6e
+        uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d
         with:
           install: true
           cache: true
