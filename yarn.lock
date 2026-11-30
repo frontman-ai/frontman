@@ -364,9 +364,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@astrojs/preact@npm:6.1.0":
-  version: 6.1.0
-  resolution: "@astrojs/preact@npm:6.1.0"
+"@astrojs/preact@npm:6.1.1":
+  version: 6.1.1
+  resolution: "@astrojs/preact@npm:6.1.1"
   dependencies:
     "@astrojs/internal-helpers": "npm:0.13.0"
     "@preact/preset-vite": "npm:^2.10.6"
@@ -376,7 +376,7 @@ __metadata:
     vite: "npm:^8.3.4"
   peerDependencies:
     preact: ^10.6.5 || ^11.0.0
-  checksum: 10c0/db5cc91092adc7b079ac3160676407b825e7dff486f613abd1fb14f8cf1c33ebc56636ae21eea4da9deabce69a101be8edc262dd6250aa746e78090e0d9f1abd
+  checksum: 10c0/6979639c1abfa40fb3176ea677a5d5cc1f104af9b05acbb40132a0363c5288797b0ba6be4d51f80325bc7bfa333e10a1e96ccbb9aeb2457954b93a0b4a4002ed
   languageName: node
   linkType: hard
 
@@ -11678,7 +11678,7 @@ __metadata:
   resolution: "marketing@workspace:apps/marketing"
   dependencies:
     "@astrojs/check": "npm:^0.9.10"
-    "@astrojs/preact": "npm:6.1.0"
+    "@astrojs/preact": "npm:6.1.1"
     "@astrojs/rss": "npm:4.0.19"
     "@astrojs/sitemap": "npm:^3.7.4"
     "@astrojs/starlight": "npm:0.42.7"
