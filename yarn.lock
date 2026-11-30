@@ -2534,7 +2534,7 @@ __metadata:
     "@frontman/bindings": "workspace:*"
     "@frontman/logs": "workspace:*"
     "@medv/finder": "npm:^4.0.2"
-    "@pierre/diffs": "npm:^1.5.1"
+    "@pierre/diffs": "npm:^1.6.2"
     "@rescript/react": "npm:^0.15.0"
     "@rescript/runtime": "catalog:"
     "@rescript/webapi": "workspace:*"
@@ -4576,13 +4576,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@pierre/diffs@npm:^1.5.1":
-  version: 1.5.1
-  resolution: "@pierre/diffs@npm:1.5.1"
+"@pierre/diffs@npm:^1.6.2":
+  version: 1.6.2
+  resolution: "@pierre/diffs@npm:1.6.2"
   dependencies:
+    "@pierre/highlights": "npm:0.3.0"
     "@pierre/theme": "npm:2.0.0"
-    "@pierre/theming": "npm:1.0.1"
-    "@shikijs/transformers": "npm:^3.0.0 || ^4.0.0"
+    "@pierre/theming": "npm:1.0.2"
     diff: "npm:9.0.0"
     hast-util-to-html: "npm:9.0.5"
     lru_map: "npm:0.4.1"
@@ -4595,7 +4595,14 @@ __metadata:
       optional: true
     react-dom:
       optional: true
-  checksum: 10c0/55f177d8cacd6d09bdfaa52b853fa1357eae6d04aeec71955bc720b3e807f7c4d2c275da40a4bfbaa6046dfda05d6a64df3544c615dd3646a4ee701335f5774b
+  checksum: 10c0/e21add3a5ee1136721244f50581f18cc10bdeecfb9d99339aaaba8dca4f3d768ec5a1f8a3162b90724d505643657a66a78747006914594831aee3c5b15e6d04e
+  languageName: node
+  linkType: hard
+
+"@pierre/highlights@npm:0.3.0":
+  version: 0.3.0
+  resolution: "@pierre/highlights@npm:0.3.0"
+  checksum: 10c0/f01ceac8a6c0ec663943fc622f5cc02ec2cfa6e239149bd68b2d09fc821aae2269a666bf83a949689cad56a6e120bc1dbd5d94a89fb491ca5078592af41e61d4
   languageName: node
   linkType: hard
 
@@ -4606,9 +4613,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@pierre/theming@npm:1.0.1":
-  version: 1.0.1
-  resolution: "@pierre/theming@npm:1.0.1"
+"@pierre/theming@npm:1.0.2":
+  version: 1.0.2
+  resolution: "@pierre/theming@npm:1.0.2"
   peerDependencies:
     "@pierre/theme": ^1.1.0 || ^2.0.0
     "@shikijs/themes": ^3.0.0 || ^4.0.0
@@ -4626,7 +4633,7 @@ __metadata:
       optional: true
     shiki:
       optional: true
-  checksum: 10c0/f63e0becec08e262cb0c2ed1f36b775d3049802460f0762dd647fe56d97c65507cc69e0c9d5987954dc74f4aa68ad2bb853f48fe9ddd1c58bc98c3a21df7055b
+  checksum: 10c0/fa3f6d21d9f32e54010f9726a7f2e92c73b3c2076628f6d1b717e0b457d9136b96f0d8057f42580c04654356ef524b1575670f1afd1af68bd6d28338e853be57
   languageName: node
   linkType: hard
 
@@ -5942,16 +5949,6 @@ __metadata:
   dependencies:
     "@shikijs/types": "npm:4.6.0"
   checksum: 10c0/045a0e5eddaa6fa0ac57fed0386aaaa4270e4bdbc699b534b62c201adc99382a274d7c036c7774b09cac4fc230062c99f37984a878f0f27e9b7fc8fc3c30b142
-  languageName: node
-  linkType: hard
-
-"@shikijs/transformers@npm:^3.0.0 || ^4.0.0":
-  version: 4.4.3
-  resolution: "@shikijs/transformers@npm:4.4.3"
-  dependencies:
-    "@shikijs/core": "npm:4.4.3"
-    "@shikijs/types": "npm:4.4.3"
-  checksum: 10c0/e3ce8c541b370c81e38d52935d3b02628d9ddb14e23504dace98fb8b4391f0979ef498b8b120a6adb12d06554a295a0eaf38fc7e9dbefac74b9726d8dfe1d339
   languageName: node
   linkType: hard
 
