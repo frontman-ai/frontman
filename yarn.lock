@@ -87,12 +87,13 @@ __metadata:
   linkType: hard
 
 "@astrojs/astro2tsx@npm:^0.1.2":
-  version: 0.1.3
-  resolution: "@astrojs/astro2tsx@npm:0.1.3"
+  version: 0.1.5
+  resolution: "@astrojs/astro2tsx@npm:0.1.5"
   dependencies:
     "@emnapi/core": "npm:1.11.3"
+    "@emnapi/runtime": "npm:1.11.3"
     "@napi-rs/wasm-runtime": "npm:1.2.4"
-  checksum: 10c0/55a260fbc97d72b51070bd71de34dcb710fbd5a6b2d97e6f32dcf679516461aba2690c1d48e2a271140a99a36f4596bc14aae53c544362de8bafd74ede8f019a
+  checksum: 10c0/0e63a5c8fb5e2fc2006b16b9b7a3878293deddc81dae53d9fedf60929e089b3954fca67a5f86d2b3208331573c6b7e3366398668f0740be8425e49ef0efc6ec1
   languageName: node
   linkType: hard
 
