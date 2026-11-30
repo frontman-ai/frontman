@@ -43,13 +43,13 @@
 	},
 	{
 		"question": "What do I need to get started?",
-		"reply": "WordPress 6.0+, PHP 7.4+, and administrator access. Install and activate Frontman - AI Website Editor from the WordPress Plugin Directory, then open Frontman from the admin menu. Sign in with GitHub or Google, arrange Frontman service access, and connect your own supported AI provider. Provider costs are separate from Frontman pricing.",
+		"reply": "You need WordPress 6.0+, PHP 7.4+, administrator access, and the Frontman plugin. For the embedded editor, connect a supported AI provider; it bills model usage separately. Hosted MCP uses your external assistant’s model instead, so you do not need another provider key. It requires HTTPS, an active Frontman subscription or eligible trial, and site authorization. Free editor uses do not include MCP.",
 		"category": "technical",
 		"open": true
 	},
 	{
 		"question": "Who can access my site through Frontman?",
-		"reply": "Only WordPress users with administrator-level manage_options permission can access Frontman. Tool requests use WordPress nonces and site-setting writes are restricted to supported settings. When you submit a request, relevant site context passes through Frontman's server to your chosen AI provider. Read the privacy policy and security documentation before connecting sensitive content.",
+		"reply": "The embedded editor requires administrator-level WordPress access and uses WordPress nonces. For hosted MCP, you authorize the assistant with OAuth and separately authorize Frontman to reach your site with a WordPress Application Password. Disabling MCP blocks the plugin’s MCP endpoints; it does not revoke that password. To revoke the credential, remove the Frontman MCP Application Password from the authorizing user’s WordPress profile.",
 		"category": "technical",
 		"open": false
 	},
