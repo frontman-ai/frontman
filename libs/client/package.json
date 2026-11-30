@@ -37,7 +37,7 @@
 	"devDependencies": {
 		"@babel/core": "^8.0.9",
 		"@base-ui/react": "^1.9.0",
-		"@biomejs/biome": "^2.6.2",
+		"@biomejs/biome": "^2.6.4",
 		"@bluehotdog/reworker": "https://github.com/frontman-ai/reworker.git#head=main",
 		"@frontman-ai/astro-browser": "workspace:*",
 		"@frontman-ai/frontman-client": "workspace:*",
@@ -80,9 +80,9 @@
 	},
 	"dependencies": {
 		"@floating-ui/dom": "^1.8.0",
-		"@pierre/diffs": "^1.5.1",
+		"@pierre/diffs": "^1.6.2",
 		"@tiptap/core": "3.32.0",
-		"@tiptap/extension-document": "3.32.0",
+		"@tiptap/extension-document": "3.32.2",
 		"@tiptap/extension-paragraph": "3.32.0",
 		"@tiptap/extension-placeholder": "3.32.0",
 		"@tiptap/extension-text": "3.32.0",

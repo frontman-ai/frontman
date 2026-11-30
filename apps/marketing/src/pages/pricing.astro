@@ -7,7 +7,7 @@ import Button from '../components/ui/Button.astro'
 import HomeFAQ from '../components/blocks/FAQ/HomeFAQ.astro'
 import FinalCTA from '../components/blocks/CTA/FinalCTA.astro'
 import gridNetBackground from '../assets/grid-net-background.svg'
-import { pricing, billingPlans, savingsPercent, subscriptionTerms } from '../content/pricing'
+import { pricing, billingPlans, savingsPercent, subscriptionTerms, wordpressModelAccess } from '../content/pricing'
 
 const SEO = {
 	title: 'WordPress AI Editor Pricing | Frontman Pro',
@@ -21,7 +21,7 @@ const planFeatures = [
 	'Gutenberg blocks and Elementor sections',
 	'Chat beside your site preview',
 	'Unlimited projects within one organization',
-	'Your AI provider, billed separately'
+	'Hosted MCP access for a compatible external assistant'
 ]
 
 
@@ -39,7 +39,7 @@ const faqs = [
 	{
 		question: 'Are AI costs included?',
 		answer:
-			'No. Bring your own AI provider key. Your provider bills usage separately, so you control your model and AI spend.'
+			`${wordpressModelAccess.editor} ${wordpressModelAccess.mcp}`
 	},
 	{
 		question: 'Do changes go live automatically?',
@@ -205,7 +205,9 @@ const ctaButtonClass = 'mt-8 w-full sm:w-auto'
 					<ul class="mt-6 grid gap-3 border-t border-white/20 pt-6">
 						{planFeatures.map((feature) => <li class={checkItemClass}>{feature}</li>)}
 					</ul>
-					<p class="mt-6 text-sm leading-6 text-white">Requires WordPress administrator access, Frontman sign-in, and your AI-provider connection. Live edits can affect published content immediately. <a href="/how-it-works/" class="copy-link underline underline-offset-4">See setup and safety</a>.</p>
+					<p class="mt-6 text-sm leading-6 text-white"><strong>Embedded editor:</strong> {wordpressModelAccess.editor}</p>
+					<p class="mt-2 text-sm leading-6 text-white"><strong>External assistant:</strong> {wordpressModelAccess.mcp}</p>
+					<p class="mt-2 text-sm leading-6 text-white">Both require WordPress administrator access and Frontman sign-in. Live edits can affect published content immediately. <a href="/docs/wordpress/choose-interface/" class="copy-link underline underline-offset-4">Compare setup and permissions</a>.</p>
 					<p class="mt-4 text-sm leading-6 text-white">Also using Next.js, Astro, or Vite? The same plan supports <a href="/frameworks/" class="copy-link underline underline-offset-4">framework integrations</a>, with developer review and deployment.</p>
 				</div>
 			</Col>
