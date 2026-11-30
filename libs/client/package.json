@@ -80,7 +80,7 @@
 	},
 	"dependencies": {
 		"@floating-ui/dom": "^1.8.0",
-		"@pierre/diffs": "^1.5.1",
+		"@pierre/diffs": "^1.6.2",
 		"@tiptap/core": "3.32.0",
 		"@tiptap/extension-document": "3.32.2",
 		"@tiptap/extension-paragraph": "3.32.0",
