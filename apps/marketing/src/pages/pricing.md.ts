@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro'
 import { markdownResponse } from '../content/markdownResponse'
-import { pricing, subscriptionTerms } from '../content/pricing'
+import { pricing, subscriptionTerms, wordpressModelAccess } from '../content/pricing'
 
 export const GET: APIRoute = () => markdownResponse(`# Frontman Pro pricing
 
@@ -23,7 +23,12 @@ Run Frontman on your own infrastructure. You manage setup, hosting, and updates,
 
 ## Setup and safety
 
-WordPress needs administrator access, Frontman sign-in, and an AI-provider connection. Live writes can affect published content immediately; use staging and backups. Framework integrations edit development source for your team to review, test, and deploy.
+WordPress needs administrator access and Frontman sign-in.
+
+- Embedded editor: ${wordpressModelAccess.editor}
+- External assistant: ${wordpressModelAccess.mcp}
+
+Live writes can affect published content immediately; use staging and backups. Framework integrations edit development source for your team to review, test, and deploy.
 
 - WordPress setup: https://frontman.sh/docs/integrations/wordpress/
 - Frameworks: https://frontman.sh/frameworks/

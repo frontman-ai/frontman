@@ -2,8 +2,8 @@
 title: 'Best WordPress MCP Servers and Plugins in 2026'
 seoTitle: 'Best WordPress MCP Servers and Plugins 2026'
 pubDate: 2026-07-31T05:00:00Z
-updatedDate: 2026-11-15T00:00:00Z
-description: 'Compare WordPress MCP servers and plugins for Claude, ChatGPT, Cursor, content, SEO, WooCommerce, Elementor, security, and custom abilities.'
+updatedDate: 2026-11-28T00:00:00Z
+description: 'Compare WordPress MCP plugins by setup and permissions. See which server read our unpublished draft and what changed in a WooCommerce product edit.'
 image: '/blog/best-wordpress-mcp-servers-and-plugins-2026-cover.png'
 tags: ['wordpress', 'mcp', 'comparison', 'ai']
 comparisonItems:
@@ -30,7 +30,7 @@ comparisonItems:
     description: 'Node.js MCP server using the WordPress REST API, application passwords, and multi-site configuration.'
 faq:
   - question: 'What is the best WordPress MCP server in 2026?'
-    answer: 'Based on published controls and adoption as of July 31, 2026, Royal MCP is our starting point for teams seeking a focused WordPress plugin. This is not a tested reliability or security ranking. Use its OAuth flow with a dedicated, appropriately scoped WordPress user; its API-key path runs with administrator capability. Developers exposing custom Abilities should start with the official WordPress MCP Adapter.'
+    answer: 'For a ready-made plugin, start with Royal MCP. In our WordPress 7.1.5 test, it read an unpublished post without custom code. In Royal MCP 2.0.2 an API key acts as its bound WordPress account, so check that account’s permissions. Developers exposing custom Abilities should start with the official WordPress MCP Adapter.'
   - question: 'Is there an official WordPress MCP server?'
     answer: 'Yes. The WordPress MCP Adapter is the official WordPress package for exposing WordPress Abilities as MCP tools, resources, and prompts. It supports HTTP and STDIO transports, but it is developer infrastructure rather than a complete site-owner editing product.'
   - question: 'Can Claude or ChatGPT connect to WordPress through MCP?'
@@ -44,9 +44,14 @@ articleSection: 'Comparison or Buyer Guide'
 imageAlt: 'Best WordPress MCP Servers and Plugins in 2026 article cover.'
 ---
 
-"WordPress MCP server" now describes at least three products: official developer infrastructure, a plugin that gives external AI clients structured WordPress tools, and a broader AI suite that happens to include an MCP endpoint. Comparing them by tool count alone gives you a large number and a bad decision.
+**Which MCP plugin should I install on WordPress?** For a site owner who wants an assistant to read posts or edit drafts, start with [Royal MCP](https://wordpress.org/plugins/royal-mcp/). It runs inside WordPress, so you don't need to operate a separate server. Connect with a dedicated user who can do only the work you need. In version 2.0.2, an API key acts as its bound WordPress account; our administrator's key could read an unpublished draft.
 
-**Quick answer:** Start with [Royal MCP](https://wordpress.org/plugins/royal-mcp/) when you want a focused WordPress plugin and can use OAuth with a dedicated, limited-permission user. Developers building custom WordPress tools should start with the official [WordPress MCP Adapter](https://github.com/WordPress/mcp-adapter). If neither describes your job, use the table below to choose by workflow, safeguards, and hosting model.
+A **WordPress MCP server** gives an AI assistant tools it can call on your site. A **WordPress MCP plugin** is one way to provide that server: you install the plugin in WordPress, then connect your assistant to its endpoint. The distinction matters if you're building tools yourself or don't want the server to run on the site:
+
+- **Running a WooCommerce store?** For product descriptions and SEO fields, start with Easy MCP AI. Its product editor can also change prices and stock. The [WooCommerce comparison below](#which-mcp-server-should-you-use-for-woocommerce) shows what the same credential can do and how to check it on a draft product.
+- **Building tools for your own plugin?** Use the official [WordPress MCP Adapter](https://wordpress.org/plugins/mcp-adapter/) to expose your plugin's WordPress Abilities. The adapter doesn't supply the business logic for those tools. If you found [Automattic's older WordPress MCP repository](https://github.com/Automattic/wordpress-mcp), don't start a new integration there: it is archived and points developers to the Adapter.
+- **Managing several sites from your machine?** [InstaWP MCP Server](https://github.com/InstaWP/mcp-wp) runs as a separate Node.js process. It connects to each site's REST API with a WordPress Application Password.
+- **Want a hosted endpoint instead?** We host the MCP server for Frontman. You still need our plugin on the site and an active subscription or eligible trial. The [Frontman connection guide](/docs/wordpress/connect-agent/) walks through authorization and a first read before you edit anything.
 
 **Disclosure and evidence status:** We build [Frontman for WordPress](/), which offers hosted MCP and a separate live-preview editor. [Itay Adler](/authors/itay-adler/), this article's author, is a former Frontman co-founder with a full-stack engineering and WordPress product background. This article is not an affiliate roundup. We did not run a hands-on benchmark of every plugin. Competitor capabilities below are documented claims checked against official WordPress documentation, WordPress.org plugin pages, and public repositories on July 31, 2026. Tool counts, client support, versions, pricing, and authentication flows can change.
 
@@ -54,11 +59,25 @@ imageAlt: 'Best WordPress MCP Servers and Plugins in 2026 article cover.'
 
 **Frontman access correction, November 15, 2026:** Hosted MCP also accepts eligible subscription trials. A trial with cancellation requested or recorded does not grant access. Free editor uses remain separate. This corrects the earlier paid-only statement, not the competitor rankings.
 
+## What do I install, and where do I connect?
+
+There is **no universal WordPress MCP server URL**. With Royal MCP, activate the plugin, enable the server, and copy the MCP URL from **Royal MCP → Connections → Connection settings** into your client. With the official Adapter, use the default server on *your site* (`/wp-json/mcp/mcp-adapter-default-server` with pretty permalinks). With Frontman, install the WordPress plugin and authorize the site first, then point your assistant at *Frontman's* `https://api.frontman.sh/mcp` endpoint. The URL identifies the server; it doesn't authorize access.
+
+Here is what happened when we tried to read the same unpublished post on November 28, 2026. We used a disposable WordPress 7.1.5 site (PHP 8.5.12, SQLite, WooCommerce 11.3.1) and sent MCP requests directly over loopback HTTP. We did not use a signed-in assistant. Use HTTPS for remote connections.
+
+| Connection | What the client discovered | Could it read the draft? What happened after revocation? |
+| --- | --- | --- |
+| Royal MCP 2.0.2, administrator-bound bearer key | `tools/list` returned 174 tools on this installation, including `wp_get_post`. | `wp_get_post` with `{"id":4}` returned the title “Evidence draft 314”, status `draft`, and stored text “Apricot sample.” After disabling that key, repeating the same read returned HTTP 401. |
+| WordPress MCP Adapter 0.7.2, WordPress Application Password | Three tools: discover Abilities, inspect an Ability, execute an Ability. Discovery listed site, user, environment and WooCommerce Abilities, but none to read an ordinary draft post. | No draft read with this catalog. For this job, register a suitably permissioned Ability or install a plugin that provides one. After revoking the Application Password, repeating `tools/list` returned HTTP 401. |
+| Frontman hosted MCP | **Not connected in this test.** The hosted service could not reach our loopback site. | On an authorized HTTPS staging site, first call `list_sites`, then read the intended site and draft. [The procedure below](#reproduce-a-staging-connection-with-frontman) includes a fresh read after revoking the WordPress credential. These are instructions, not observed results. |
+
+To repeat the local checks, create a draft with a distinctive sentence and record its ID. Use `initialize` (we requested protocol `2025-06-18`), retain the returned `Mcp-Session-Id`, then send `tools/list`. With Royal, call `wp_get_post` with your ID. With the Adapter, call `mcp-adapter-discover-abilities` and check for an Ability that can perform that read. A successful connection or a long list of tools is not proof that your client can do the job.
+
 ## Best WordPress MCP servers and plugins at a glance
 
 | Option                                                                                      | Best for                                                                     | Hosting model                                              | Authentication                                                                          | Main tradeoff                                                                          |
 | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| [Royal MCP](https://wordpress.org/plugins/royal-mcp/)                                       | Focused, ready-to-use WordPress MCP access                                   | Runs inside WordPress                                      | OAuth, or API key with administrator capability; rate limiting and audit log documented | API-key access is highly privileged; no plugin-wide human approval workflow documented |
+| [Royal MCP](https://wordpress.org/plugins/royal-mcp/) | Focused, ready-to-use WordPress MCP access | Runs inside WordPress | OAuth or API key bound to a WordPress account | A key bound to an administrator is highly privileged |
 | [WordPress MCP Adapter](https://github.com/WordPress/mcp-adapter)                           | Developers building custom Abilities and MCP servers                         | WordPress plugin or Composer package; HTTP and local STDIO | WordPress user permissions; application passwords or custom auth for remote HTTP        | Infrastructure, not a finished editing experience                                      |
 | [Easy MCP AI](https://wordpress.org/plugins/easy-mcp-ai/)                                   | Content, SEO, analytics, and multi-plugin workflows                          | Runs inside WordPress                                      | OAuth or bearer token with per-token permissions                                        | Very large tool surface increases review and configuration work                        |
 | [StifLi Flex MCP](https://wordpress.org/plugins/stifli-flex-mcp/)                           | Broad site operations with documented undo and tool profiles                 | Runs inside WordPress                                      | OAuth 2.1 or application-password fallback                                              | Wide feature surface; verify each advertised integration before relying on it          |
@@ -78,6 +97,33 @@ There is no universal winner. Your decision turns on five things: the WordPress 
 
 If you cannot explain who approves a write and how you recover it, the server is not ready for production.
 
+## Which MCP server should you use for WooCommerce?
+
+For a store editor who needs to fix a product description and its Yoast or Rank Math fields, **Easy MCP AI is the free plugin I'd shortlist first**. For a store manager who only needs last week's sales, I'd use the same plugin differently: grant access to the sales report and leave product and order writes disabled. Someone who needs to issue refunds has a different requirement again.
+
+| Store task | What the published tools support | Where I'd draw the line |
+| --- | --- | --- |
+| Rewrite catalog copy and SEO fields | [Easy MCP AI](https://wordpress.org/plugins/easy-mcp-ai/) documents WooCommerce product updates and Yoast and Rank Math edits in its free plugin. | Its `wp_wc_update_product` tool takes a description, but also accepts `regular_price` and `stock_quantity`. Granting the tool is not a description-only permission. |
+| Read sales or reconcile a refund | Easy MCP AI includes sales reports. Its `wp_wc_list_order_refunds` tool reads refunds already issued for a given order and requires the `manage_woocommerce` capability. | A client that can list refunds hasn't demonstrated it can issue one. For sales totals, don't grant access to individual orders or refund details unless the report requires them. |
+| Add store management to an existing AI Engine installation | [AI Engine](https://wordpress.org/plugins/ai-engine/) includes an MCP server for free, but lists its WooCommerce management tools under **Pro**. | If you only need catalog edits, compare the paid tool group with Easy MCP AI's free product tools before buying. Don't infer WooCommerce access from a successful connection to the free server. |
+
+**What we checked:** On November 28, 2026, we compared the WordPress.org listings for Easy MCP AI 2.5.2 and AI Engine 3.9.7. In the [Easy MCP AI 2.5.2 release](https://downloads.wordpress.org/plugin/easy-mcp-ai.2.5.2.zip), `includes/tools/woocommerce/class-update-product.php` declares the editable fields and the `edit_products` capability; `class-list-order-refunds.php` in the same directory declares the refund read. This was a source review, not a live transaction test or a new ranking of all seven plugins.
+
+**Observed WooCommerce edit:** On the same disposable site, we gave Easy MCP AI a token scoped to `wp_wc_get_product` and `wp_wc_update_product`. The first `tools/list` showed neither product tool; the update returned `Unknown tool`. After enabling the WooCommerce tool group and those two tools in the plugin, both appeared. We sent `wp_wc_update_product` with exactly `{"id":11,"description":"Cotton tote with two handles."}`. We then reloaded product 11 through WooCommerce in a separate process rather than trusting the MCP reply:
+
+| Stored field | Before | After |
+| --- | --- | --- |
+| Description | Cotton tote. | Cotton tote with two handles. |
+| Regular price | 29.99 | 29.99 |
+| Stock quantity | 7 | 7 |
+| Status | draft | draft |
+
+Price and stock stayed unchanged **because we omitted them**, not because the tool forbids editing them. We didn't test an order, issue a refund, or verify a payment reversal. AI Engine's Pro coverage above is documentation-reviewed, not hands-on.
+
+**A staging check for catalog editors:** Pick one unpublished simple product and record its ID, description, regular price, stock quantity, and status in WooCommerce. Use a staging backup. Ask the assistant to change one sentence in the description. Before approving the call, check that it sends only the product ID and the new description. An empty `images` list, for example, means “remove the images” in Easy MCP AI, not “leave them alone.” Reopen the product in WooCommerce: the sentence should change, and the price, stock, images, and draft status should not. If your staff must be *unable* to change prices, reviewing a prompt isn't enough; choose an integration that enforces that restriction before granting write access.
+
+For Frontman's hosted route, the [WooCommerce product walkthrough](/docs/wordpress/woocommerce-products/) gives the corresponding read, update, and verification calls. Neither a successful draft edit nor a plugin's undo button establishes that a payment, refund, or notification can be reversed.
+
 ## How we evaluated these WordPress MCP options
 
 We reviewed each product's official WordPress.org listing, public repository, documentation, and changelog on July 31, 2026. We did not install every option or run standardized security, reliability, latency, or task-completion tests.
@@ -93,7 +139,7 @@ Authorization and permission narrowing carried the most weight because an over-p
 | Deployment burden                      |    10% | Affects setup, maintenance, and credential handling                       |
 | Evidence quality                       |    15% | Separates public code and changelogs from unsupported promotional claims |
 
-We did not assign numerical product scores because we did not test the implementations. Rankings indicate documented fit against these weights, not proven security or reliability.
+The July rankings reflect documented fit, not numerical security or reliability scores. The November checks report observed results for Royal MCP, the WordPress MCP Adapter and Easy MCP AI only. StifLi, AI Engine, miniOrange and InstaWP were documentation-reviewed, not run on this site.
 
 ## Setup, price, and requirements
 
@@ -169,7 +215,7 @@ MCP is plumbing. Useful plumbing, but still plumbing. It does not automatically 
 
 [Royal MCP](https://wordpress.org/plugins/royal-mcp/) is our recommended starting point because it covers the connector controls we weighted most heavily. Its WordPress.org page documents authentication on every session, OAuth support, API-key access, per-IP rate limiting, activity logging, sensitive-data redaction, and Streamable HTTP transport.
 
-Authentication paths are not equivalent. Royal's [plugin changelog](https://wordpress.org/plugins/royal-mcp/#developers) states that API-key-authenticated requests run with administrator capability. Use OAuth with a dedicated, lower-privilege WordPress user when that flow supports your client and task. Treat the API key like an administrator credential, not a convenient general-purpose token.
+**November 28 correction:** We previously described all API keys as administrator credentials. In [Royal MCP 2.0.2](https://wordpress.org/plugins/royal-mcp/#developers), the key acts as its bound account. Our test key was created by an administrator; do not assume a key issued to another user has the same access. Check the bound account before connecting a client.
 
 Its tool surface covers normal WordPress content and site operations. Conditional integrations add WooCommerce, Elementor, Advanced Custom Fields, and several Royal Plugins products. Current Elementor tools cover page cloning, text and image replacement, compact page outlines, templates, individual widget settings, and adding registered widgets or containers. That is more capable than the earlier clone-only workflow, but it is not equivalent to safely generating an arbitrary complete Elementor page from unconstrained JSON.
 
