@@ -14,10 +14,10 @@ defmodule FrontmanServerWeb.UserSessionControllerTest do
   end
 
   describe "GET /users/log-in" do
-    test "renders only Google and GitHub sign-in choices", %{conn: conn} do
+    test "offers Google and GitHub without a local password form", %{conn: conn} do
       conn = get(conn, ~p"/users/log-in")
       response = html_response(conn, 200)
-      assert response =~ "Sign in to Frontman"
+      assert response =~ "Sign in or sign up for Frontman"
       assert response =~ "Continue with GitHub"
       assert response =~ "Continue with Google"
       refute response =~ ~s(id="email-link-form")
@@ -304,7 +304,7 @@ defmodule FrontmanServerWeb.UserSessionControllerTest do
 
       response = html_response(conn, 200)
       refute response =~ password
-      assert response =~ "Sign in to Frontman"
+      assert response =~ "Sign in or sign up for Frontman"
       assert response =~ "Invalid email or password"
       refute response =~ ~s(id="login-form")
       assert response =~ ~s(action="/auth/google")

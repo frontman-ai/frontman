@@ -7,6 +7,16 @@ To start your Phoenix server:
 
 Now you can visit [`frontman.local:4000`](https://frontman.local:4000) from your browser.
 
+## Work email sign-in
+
+**Continue with email** opens hosted WorkOS AuthKit. To offer email codes to new users:
+
+1. Enable [Magic Auth](https://workos.com/docs/authkit/magic-auth) and allow signups in the WorkOS environment for this deployment.
+2. Register the server's `/auth/callback` URL as a redirect URI.
+3. Start an assistant connection with a new test mailbox. Complete email verification and check that setup resumes for the same assistant.
+
+WorkOS selects the authentication method according to the environment settings and organization policies. The email entered in Frontman is a hint, not proof of identity.
+
 ## Hosted MCP access
 
 Hosted MCP tool listing and calls require a current subscription with status

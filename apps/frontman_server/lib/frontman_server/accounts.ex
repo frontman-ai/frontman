@@ -410,6 +410,8 @@ defmodule FrontmanServer.Accounts do
     to: WorkOS,
     as: :get_authorization_url
 
+  defdelegate get_email_authorization_url(email, redirect_uri, state), to: WorkOS
+
   def authenticate_with_oauth(code, signup_framework \\ nil) do
     WorkOS.authenticate_with_code(code, signup_framework)
   end

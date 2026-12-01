@@ -1,6 +1,8 @@
 import Config
 
-config :sentry, before_send: {FrontmanServer.Observability.Sentry, :before_send}
+config :sentry,
+  before_send: {FrontmanServer.Observability.Sentry, :before_send},
+  scrubber: [param_keys: ["email", "login_hint"]]
 
 config :frontman_server, :scopes,
   user: [

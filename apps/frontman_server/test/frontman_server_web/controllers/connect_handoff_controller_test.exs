@@ -56,7 +56,8 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
     pending = get_session(conn, :connect_handoff)
     conn = conn |> recycle() |> get("/users/log-in")
     page = html_response(conn, 200)
-    assert page =~ "Sign in to Frontman"
+    assert page =~ "Turn your next customer conversation into a better sales page"
+    assert page =~ "Sign in or sign up for Frontman"
     assert page =~ "no separate AI-provider API key"
     assert page =~ "active Frontman plan or eligible trial"
     assert page =~ "Continue with Google"

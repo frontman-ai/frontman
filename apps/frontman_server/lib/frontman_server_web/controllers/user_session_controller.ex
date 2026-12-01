@@ -32,7 +32,7 @@ defmodule FrontmanServerWeb.UserSessionController do
       page_title:
         if(conn.assigns.assistant_connection,
           do: "Edit your WordPress site, your way",
-          else: "Sign in to Frontman"
+          else: "Sign in or sign up for Frontman"
         )
     )
   end

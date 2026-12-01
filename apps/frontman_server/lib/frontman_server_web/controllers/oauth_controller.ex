@@ -15,12 +15,22 @@ defmodule FrontmanServerWeb.OAuthController do
   import FrontmanServerWeb.UserAuth, only: [require_sudo_mode: 2]
 
   plug(:require_sudo_mode when action in [:link_request, :link_callback, :unlink])
-  plug(EmbeddedClientAuth when action == :request)
+  plug(EmbeddedClientAuth when action in [:request, :email_request])
   plug(FrontmanServerWeb.ConnectHandoff)
 
   def request(conn, %{"provider" => provider}) do
-    authorize(conn, provider, url(~p"/auth/callback"), :oauth_signin_state)
+    authorize(conn, :oauth_signin_state, fn state ->
+      Accounts.get_oauth_authorization_url(provider, url(~p"/auth/callback"), state)
+    end)
   end
+
+  def email_request(%{body_params: %{"email" => email}} = conn, _params) when is_binary(email) do
+    authorize(conn, :oauth_signin_state, fn state ->
+      Accounts.get_email_authorization_url(email, url(~p"/auth/callback"), state)
+    end)
+  end
+
+  def email_request(conn, _params), do: invalid_email(conn)
 
   def callback(conn, params) do
     if valid_state?(conn, params, :oauth_signin_state) do
@@ -59,8 +69,8 @@ defmodule FrontmanServerWeb.OAuthController do
         })
         |> redirect(to: ~p"/auth/verify-email")
 
-      {:error, reason} ->
-        Logger.debug("OAuth error: #{inspect(reason)}")
+      {:error, _reason} ->
+        Logger.debug("OAuth authentication failed")
         complete_sign_in(conn, %{})
     end
   end
@@ -133,7 +143,9 @@ defmodule FrontmanServerWeb.OAuthController do
   end
 
   def link_request(conn, %{"provider" => provider}) do
-    authorize(conn, provider, url(~p"/auth/link/callback"), :oauth_state)
+    authorize(conn, :oauth_state, fn state ->
+      Accounts.get_oauth_authorization_url(provider, url(~p"/auth/link/callback"), state)
+    end)
   end
 
   def link_callback(conn, params) do
@@ -191,10 +203,10 @@ defmodule FrontmanServerWeb.OAuthController do
     end
   end
 
-  defp authorize(conn, provider, redirect_uri, key) do
+  defp authorize(conn, key, authorization_url) do
     state = :crypto.strong_rand_bytes(16) |> Base.url_encode64(padding: false)
 
-    case Accounts.get_oauth_authorization_url(provider, redirect_uri, state) do
+    case authorization_url.(state) do
       {:ok, url} ->
         conn
         |> put_session(key, %{
@@ -205,7 +217,18 @@ defmodule FrontmanServerWeb.OAuthController do
 
       {:error, :unsupported_provider} ->
         send_resp(conn, :not_found, "Not Found")
+
+      {:error, :invalid_email} ->
+        invalid_email(conn)
     end
+  end
+
+  defp invalid_email(conn) do
+    conn
+    |> put_status(422)
+    |> put_flash(:error, "Enter a valid email address.")
+    |> put_view(FrontmanServerWeb.UserSessionHTML)
+    |> render(:new, form: Phoenix.Component.to_form(%{}, as: "user"))
   end
 
   defp valid_state?(_conn, %{"state" => ""}, _key), do: false

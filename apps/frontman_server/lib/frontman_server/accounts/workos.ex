@@ -6,7 +6,7 @@
 
 defmodule FrontmanServer.Accounts.WorkOS do
   @moduledoc """
-  Handles OAuth authentication via WorkOS for social logins (GitHub, Google).
+  Handles WorkOS authentication via social providers and hosted AuthKit.
 
   This module provides functions to:
   - Generate authorization URLs for OAuth providers
@@ -19,6 +19,7 @@ defmodule FrontmanServer.Accounts.WorkOS do
   alias FrontmanServer.Accounts.Scope
   alias FrontmanServer.Accounts.User
   alias FrontmanServer.Accounts.UserIdentity
+  alias FrontmanServer.Accounts.UserToken
   alias FrontmanServer.Accounts.WorkOS.AuthError
   alias FrontmanServer.Repo
   alias FrontmanServer.Workers.EnterActivationCampaign
@@ -123,13 +124,38 @@ defmodule FrontmanServer.Accounts.WorkOS do
     {:error, :unsupported_provider}
   end
 
+  @doc "Starts hosted AuthKit with an email hint, not a claim about who authenticated."
+  def get_email_authorization_url(email, redirect_uri, state)
+      when is_binary(redirect_uri) and is_binary(state) and state != "" do
+    changeset =
+      User.email_changeset(%User{}, %{email: normalize_email_hint(email)}, validate_unique: false)
+
+    if changeset.valid? do
+      {:ok,
+       WorkOS.UserManagement.get_authorization_url(workos_client(), %{
+         provider: "authkit",
+         login_hint: get_field(changeset, :email),
+         redirect_uri: redirect_uri,
+         state: state,
+         max_age: 0
+       })}
+    else
+      {:error, :invalid_email}
+    end
+  end
+
+  defp normalize_email_hint(email) when is_binary(email),
+    do: email |> String.trim() |> String.downcase()
+
+  defp normalize_email_hint(_email), do: nil
+
   @doc """
   Authenticates a user with an OAuth authorization code.
 
   This function:
   1. Exchanges the code with WorkOS for user profile data
   2. Extracts the provider from the authentication_method in the response
-  3. Checks if an identity already exists for this provider+provider_id → logs in
+  3. Checks if an identity already exists for this verified WorkOS user ID → logs in
   4. Checks if a user exists with matching email → links identity and logs in
   5. Creates a new user + identity → logs in
 
@@ -158,9 +184,8 @@ defmodule FrontmanServer.Accounts.WorkOS do
     do: {:error, {:invalid_argument, :signup_framework}}
 
   defp authenticate_with_code_internal(code, signup_framework) do
-    with {:ok, auth_response} <- authenticate_with_code_raw(code),
-         {:ok, profile} <- extract_profile(auth_response) do
-      find_or_create_user_from_oauth(profile, signup_framework)
+    with {:ok, body} <- authenticate_with_code_raw(code) do
+      sign_in_from_auth_response(body, signup_framework)
     end
   end
 
@@ -227,8 +252,14 @@ defmodule FrontmanServer.Accounts.WorkOS do
       pending_authentication_token: pending_authentication_token
     }
 
-    with {:ok, response_body} <- post_authenticate_request(body, "email verify"),
-         {:ok, auth_response} <- parse_auth_response(response_body),
+    with {:ok, response_body} <- post_authenticate_request(body, "email verify") do
+      sign_in_from_auth_response(response_body, signup_framework)
+    end
+  end
+
+  @doc "Processes a successful server-to-server authentication response. Never pass browser input."
+  def sign_in_from_auth_response(body, signup_framework) do
+    with {:ok, auth_response} <- parse_auth_response(body),
          {:ok, profile} <- extract_profile(auth_response) do
       find_or_create_user_from_oauth(profile, signup_framework)
     end
@@ -240,9 +271,14 @@ defmodule FrontmanServer.Accounts.WorkOS do
   Returns `{:ok, identity}` on success or `{:error, changeset}` on failure.
   """
   def link_provider(%User{} = user, code) when is_binary(code) and code != "" do
-    with {:ok, auth_response} <- authenticate_with_code_raw(code),
-         {:ok, profile} <- extract_profile(auth_response) do
+    with {:ok, body} <- authenticate_with_code_raw(code),
+         {:ok, auth_response} <- parse_auth_response(body),
+         {:ok, %{provider: provider} = profile} when provider in @supported_providers <-
+           extract_profile(auth_response) do
       create_identity(user, profile)
+    else
+      {:ok, profile} -> {:error, {:invalid_authentication_method, profile.provider}}
+      {:error, _} = error -> error
     end
   end
 
@@ -281,12 +317,16 @@ defmodule FrontmanServer.Accounts.WorkOS do
     |> Repo.one()
   end
 
-  defp extract_profile(%{user: user, authentication_method: auth_method}) do
+  defp extract_profile(%{
+         user: %{email_verified: true} = user,
+         authentication_method: auth_method
+       }) do
     with {:ok, provider} <- workos_to_provider(auth_method) do
       {:ok,
        %{
          provider: provider,
          provider_id: user[:id],
+         external_id: user[:external_id],
          provider_email: user[:email],
          provider_name: extract_name(user),
          provider_avatar_url: user[:profile_picture_url]
@@ -294,6 +334,9 @@ defmodule FrontmanServer.Accounts.WorkOS do
     end
   end
 
+  defp extract_profile(_response), do: {:error, {:invalid_auth_response_field, :email_verified}}
+
+  defp workos_to_provider(method) when method in ["MagicAuth", "Password"], do: {:ok, "email"}
   defp workos_to_provider("GitHubOAuth"), do: {:ok, "github"}
   defp workos_to_provider("GoogleOAuth"), do: {:ok, "google"}
 
@@ -331,10 +374,23 @@ defmodule FrontmanServer.Accounts.WorkOS do
   end
 
   defp find_or_create_user_from_oauth(profile, signup_framework) do
-    identity = get_identity_by_provider_id(profile.provider, profile.provider_id)
-    existing_user = get_user_by_email(profile.provider_email)
+    multi =
+      Multi.new()
+      |> Multi.run(:linked_identity, fn _repo, _ -> lock_identity(profile) end)
+      |> Multi.merge(fn %{linked_identity: identity} ->
+        user =
+          case identity do
+            nil ->
+              Repo.get_by(User.locked_for_update(), email: profile.provider_email)
 
-    multi = build_oauth_multi(identity, existing_user, profile, signup_framework)
+            identity ->
+              Repo.get!(User, identity.user_id)
+          end
+
+        if matches_external_id?(user, profile.external_id),
+          do: build_oauth_multi(identity, user, profile, signup_framework),
+          else: Multi.error(Multi.new(), :user, :external_identity_conflict)
+      end)
 
     case Repo.transaction(multi) do
       {:ok, %{user: user}} -> {:ok, user}
@@ -342,23 +398,40 @@ defmodule FrontmanServer.Accounts.WorkOS do
     end
   end
 
-  defp build_oauth_multi(%UserIdentity{} = identity, _existing_user, _profile, _signup_framework) do
+  defp build_oauth_multi(%UserIdentity{} = identity, user, _profile, _signup_framework) do
     now = DateTime.utc_now(:second)
 
     Multi.new()
     |> Multi.update(:identity, UserIdentity.touch_changeset(identity))
-    |> Multi.update(
-      :user,
-      User |> Repo.get!(identity.user_id) |> change(last_signed_in_at: now)
-    )
+    |> Multi.update(:user, change(user, last_signed_in_at: now))
+  end
+
+  # Never confirm a password that could have been planted before ownership was proved.
+  defp build_oauth_multi(nil, %User{confirmed_at: nil, hashed_password: hash}, _, _)
+       when not is_nil(hash) do
+    Multi.error(Multi.new(), :user, :unconfirmed_password)
   end
 
   defp build_oauth_multi(nil, %User{} = user, profile, _signup_framework) do
     now = DateTime.utc_now(:second)
 
-    Multi.new()
-    |> Multi.insert(:identity, build_identity_changeset(user, profile))
-    |> Multi.update(:user, change(user, last_signed_in_at: now))
+    if conflicting_email_identity?(user, profile.provider) do
+      Multi.error(Multi.new(), :identity, :external_identity_conflict)
+    else
+      multi =
+        if user.confirmed_at do
+          Multi.new()
+        else
+          Multi.delete_all(Multi.new(), :expired_tokens, UserToken.by_user(user.id))
+        end
+
+      multi
+      |> Multi.insert(:identity, build_identity_changeset(user, profile))
+      |> Multi.update(
+        :user,
+        change(user, last_signed_in_at: now, confirmed_at: user.confirmed_at || now)
+      )
+    end
   end
 
   defp build_oauth_multi(nil, nil, profile, signup_framework) do
@@ -403,22 +476,58 @@ defmodule FrontmanServer.Accounts.WorkOS do
     |> put_change(:last_signed_in_at, DateTime.utc_now(:second))
   end
 
-  defp get_identity_by_provider_id(provider, provider_id) do
-    UserIdentity
-    |> UserIdentity.for_provider_identity(provider, provider_id)
-    |> Repo.one()
+  defp lock_identity(profile) do
+    # Existing unique indexes include the authentication method. Serialize by subject
+    # instead so that simultaneous first logins via different methods cannot split it.
+    Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+      "workos:" <> profile.provider_id
+    ])
+
+    identities = Repo.all(UserIdentity.for_workos_user(profile.provider_id))
+
+    case Enum.uniq_by(identities, & &1.user_id) do
+      [] -> {:ok, nil}
+      [identity] -> {:ok, Enum.find(identities, identity, &(&1.provider == profile.provider))}
+      _ -> {:error, :ambiguous_identity}
+    end
   end
 
-  defp get_user_by_email(email) when email in [nil, ""], do: nil
+  defp matches_external_id?(_user, external_id) when external_id in [nil, ""], do: true
+  defp matches_external_id?(%User{id: id}, id), do: true
+  defp matches_external_id?(_user, _id), do: false
 
-  defp get_user_by_email(email) when is_binary(email) do
-    Repo.get_by(User, email: email)
-  end
+  # Connect needs an unambiguous WorkOS subject. Do not mix a new email identity
+  # with another subject, but preserve existing explicit social-provider linking.
+  defp conflicting_email_identity?(user, "email"),
+    do: Repo.exists?(UserIdentity.for_user(user.id))
+
+  defp conflicting_email_identity?(user, _social_provider),
+    do: Repo.exists?(UserIdentity.for_user_and_provider(user.id, "email"))
 
   defp create_identity(user, profile) do
-    build_identity_changeset(user, profile)
-    |> Repo.insert()
+    Repo.transact(fn ->
+      with {:ok, identity} <- lock_identity(profile),
+           %User{} = user <- Repo.get!(User.locked_for_update(), user.id),
+           true <- matches_external_id?(user, profile.external_id),
+           true <- can_link_identity?(identity, user, profile.provider) do
+        Repo.insert(build_identity_changeset(user, profile))
+      else
+        _ -> {:error, %AuthError{code: "identity_already_linked"}}
+      end
+    end)
   end
+
+  defp can_link_identity?(nil, user, provider),
+    do: not conflicting_email_identity?(user, provider)
+
+  defp can_link_identity?(
+         %UserIdentity{user_id: id, provider: existing},
+         %User{id: id},
+         provider
+       ),
+       do: existing != provider
+
+  defp can_link_identity?(_identity, _user, _provider), do: false
 
   defp provider_to_workos("github"), do: "GitHubOAuth"
   defp provider_to_workos("google"), do: "GoogleOAuth"
@@ -431,9 +540,7 @@ defmodule FrontmanServer.Accounts.WorkOS do
       code: code
     }
 
-    with {:ok, response_body} <- post_authenticate_request(body, "auth") do
-      parse_auth_response(response_body)
-    end
+    post_authenticate_request(body, "auth")
   end
 
   defp post_authenticate_request(body, context, attempt \\ 1) do
@@ -454,7 +561,7 @@ defmodule FrontmanServer.Accounts.WorkOS do
         {:ok, response_body}
 
       {:ok, %Req.Response{status: status, body: error_body}} ->
-        Logger.debug("WorkOS #{context} error - status: #{status}, body: #{inspect(error_body)}")
+        Logger.debug("WorkOS #{context} error - status: #{status}")
         {:error, AuthError.from_response(error_body)}
 
       {:error, %Req.TransportError{reason: :closed}} when attempt < max_attempts ->
@@ -489,6 +596,7 @@ defmodule FrontmanServer.Accounts.WorkOS do
        %{
          user: %{
            id: user_id,
+           external_id: user["external_id"],
            email: user_email,
            email_verified: user["email_verified"],
            first_name: user["first_name"],
@@ -504,8 +612,8 @@ defmodule FrontmanServer.Accounts.WorkOS do
     end
   end
 
-  defp parse_auth_response(body) do
-    {:error, {:invalid_auth_response, body}}
+  defp parse_auth_response(_body) do
+    {:error, {:invalid_auth_response, :missing_profile}}
   end
 
   defp require_non_empty_binary("", field), do: {:error, {:invalid_auth_response_field, field}}

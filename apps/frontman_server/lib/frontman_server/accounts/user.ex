@@ -34,6 +34,10 @@ defmodule FrontmanServer.Accounts.User do
     timestamps(type: :utc_datetime)
   end
 
+  def locked_for_update(query \\ __MODULE__) do
+    from(user in query, lock: "FOR UPDATE")
+  end
+
   def without_first_message(user_id) do
     from(user in __MODULE__, where: user.id == ^user_id and is_nil(user.first_message_at))
   end

@@ -78,10 +78,25 @@ defmodule FrontmanServerWeb.OAuthControllerTest do
                end)
 
       assert_no_signup(conn)
-      expect_auth(oauth_body(), 200, profile())
-      conn = conn |> get(~p"/users/log-in?framework=nextjs") |> sign_in()
-      user = assert_signed_in(conn)
-      assert_signup(user)
+      expect_auth(oauth_body(), 200, profile("MagicAuth", "workos-user"))
+      handoff = get(conn, ~p"/auth/mcp/workos?external_auth_id=email-signup")
+      pending = get_session(handoff, :connect_handoff)
+
+      started =
+        handoff
+        |> get(~p"/users/log-in?framework=nextjs")
+        |> post(~p"/auth/email", email: "signup@example.com")
+
+      state = get_session(started, :oauth_signin_state)["state"]
+      resumed = get(started, ~p"/auth/callback", code: "code", state: state)
+      {user, _} = Accounts.get_user_by_session_token(get_session(resumed, :user_token))
+      assert redirected_to(resumed) == ~p"/auth/mcp/workos/pending?#{%{ref: pending["ref"]}}"
+      assert get_session(resumed, :connect_handoff)["user_id"] == user.id
+
+      assert html_response(get(resumed, redirected_to(resumed)), 200) =~
+               "Connect your WordPress site"
+
+      assert_signup(user, "email", "workos-user")
 
       Repo.delete_all(Oban.Job)
       observed_at = ~U[2026-06-02 12:00:00Z]
@@ -91,7 +106,7 @@ defmodule FrontmanServerWeb.OAuthControllerTest do
       identity |> Ecto.Changeset.change(last_signed_in_at: old_login) |> Repo.update!()
       user |> Ecto.Changeset.change(last_signed_in_at: old_login) |> Repo.update!()
 
-      expect_auth(oauth_body(), 200, profile())
+      expect_auth(oauth_body(), 200, profile("GitHubOAuth", "workos-user"))
       returned = build_conn() |> sign_in() |> assert_signed_in()
       assert returned.id == user.id
       assert returned.first_message_at == observed_at
@@ -171,7 +186,10 @@ defmodule FrontmanServerWeb.OAuthControllerTest do
           {"rejected code", 400, %{code: "invalid_grant", message: "Invalid code"}},
           {"malformed profile", 200, %{user: %{email: "signup@example.com"}}},
           {"invalid identity after user insertion", 200,
-           %{authentication_method: "GitHubOAuth", user: %{id: " ", email: "signup@example.com"}}}
+           %{
+             authentication_method: "GitHubOAuth",
+             user: %{id: " ", email: "signup@example.com", email_verified: true}
+           }}
         ] do
       @tag status: status, response: response
       test "#{label} leaves no account, identity, jobs, or session", context do
@@ -219,18 +237,22 @@ defmodule FrontmanServerWeb.OAuthControllerTest do
   describe "GET /auth/link/callback" do
     setup :register_and_log_in_user
 
-    test "links a provider using the saved state without signup jobs", %{conn: conn, user: user} do
+    test "links a second provider for the same WorkOS user without signup jobs", %{
+      conn: conn,
+      user: user
+    } do
+      identity_fixture(user, provider: "github", provider_id: "workos-user")
       conn = get(conn, ~p"/auth/google/link")
       state = get_session(conn, :oauth_state)["state"]
       assert is_binary(state)
       assert URI.decode_query(URI.parse(redirected_to(conn)).query)["state"] == state
-      expect_auth(oauth_body(), 200, profile("GoogleOAuth", "google-id"))
+      expect_auth(oauth_body(), 200, profile("GoogleOAuth", "workos-user"))
       conn = get(conn, ~p"/auth/link/callback", %{"code" => "code", "state" => state})
       assert redirected_to(conn) == ~p"/users/settings"
       refute get_session(conn, :oauth_state)
 
-      assert [%{provider: "google", provider_id: "google-id"}] =
-               Accounts.list_user_identities(user)
+      assert Accounts.list_user_identities(user) |> Enum.map(& &1.provider) |> Enum.sort() ==
+               ["github", "google"]
 
       assert Repo.aggregate(User, :count) == 1
       assert all_enqueued() == []
@@ -353,7 +375,10 @@ defmodule FrontmanServerWeb.OAuthControllerTest do
   defp oauth_body, do: %{"grant_type" => "authorization_code", "code" => "code"}
 
   defp profile(method \\ "GitHubOAuth", id \\ "github-id") do
-    %{authentication_method: method, user: %{id: id, email: "signup@example.com"}}
+    %{
+      authentication_method: method,
+      user: %{id: id, email: "signup@example.com", email_verified: true}
+    }
   end
 
   defp expect_auth(body, status, response) do
@@ -380,12 +405,15 @@ defmodule FrontmanServerWeb.OAuthControllerTest do
     Repo.reload!(user)
   end
 
-  defp assert_signup(user) do
+  defp assert_signup(user, provider \\ "github", provider_id \\ "github-id") do
     assert user.email == "signup@example.com"
     assert user.confirmed_at
     assert is_nil(user.first_message_at)
     assert Repo.aggregate(User, :count) == 1
-    assert [%{provider: "github", provider_id: "github-id"}] = Accounts.list_user_identities(user)
+
+    assert [%{provider: ^provider, provider_id: ^provider_id}] =
+             Accounts.list_user_identities(user)
+
     assert_enqueued(worker: SendWelcomeEmail, args: %{user_id: user.id})
     assert_enqueued(worker: SyncResendContact, args: %{user_id: user.id})
     assert_enqueued(worker: EnterActivationCampaign, args: %{user_id: user.id})
