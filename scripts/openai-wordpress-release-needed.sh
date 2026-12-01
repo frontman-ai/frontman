@@ -15,6 +15,7 @@ if git diff --quiet "$previous" HEAD -- \
   plugins/openai-wordpress/plugin.json \
   plugins/openai-wordpress/mcp.json \
   plugins/openai-wordpress/validate.mts \
+  plugins/openai-wordpress/interface-limits.mts \
   plugins/openai-wordpress/release.mts \
   plugins/openai-wordpress/Makefile \
   apps/marketing/public/favicon.svg \

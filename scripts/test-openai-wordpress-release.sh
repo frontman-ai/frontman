@@ -12,7 +12,7 @@ git config commit.gpgSign false
 git config tag.gpgSign false
 git config core.hooksPath /dev/null
 mkdir -p plugins/openai-wordpress apps/marketing/public scripts .changeset
-cp "$source_root"/plugins/openai-wordpress/{plugin.json,mcp.json,validate.mts,release.mts,Makefile} plugins/openai-wordpress/
+cp "$source_root"/plugins/openai-wordpress/{plugin.json,mcp.json,validate.mts,interface-limits.mts,release.mts,Makefile} plugins/openai-wordpress/
 cp "$source_root/apps/marketing/public/favicon.svg" apps/marketing/public/
 cp "$source_root/scripts/openai-wordpress-release-needed.sh" scripts/
 
@@ -46,6 +46,7 @@ for path in \
   plugins/openai-wordpress/mcp.json \
   apps/marketing/public/favicon.svg \
   plugins/openai-wordpress/validate.mts \
+  plugins/openai-wordpress/interface-limits.mts \
   plugins/openai-wordpress/release.mts \
   plugins/openai-wordpress/Makefile \
   scripts/openai-wordpress-release-needed.sh; do

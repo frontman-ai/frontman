@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import Ajv2020 from "ajv/dist/2020.js";
+import { interfaceLimitErrors } from "./interface-limits.mts";
 
 const source = dirname(fileURLToPath(import.meta.url));
 const modules = resolve(source, "../../node_modules");
@@ -15,7 +16,7 @@ async function fixture(withDependencies = true) {
   const dir = join(root, "plugins/openai-wordpress");
   await mkdir(dir, { recursive: true });
   await mkdir(join(root, "apps/marketing/public"), { recursive: true });
-  for (const file of ["Makefile", "release.mts", "validate.mts", "plugin.json", "mcp.json"]) await copyFile(join(source, file), join(dir, file));
+  for (const file of ["Makefile", "release.mts", "validate.mts", "interface-limits.mts", "plugin.json", "mcp.json"]) await copyFile(join(source, file), join(dir, file));
   await copyFile(resolve(source, "../../apps/marketing/public/favicon.svg"), join(root, "apps/marketing/public/favicon.svg"));
   if (withDependencies) await symlink(modules, join(root, "node_modules"), "dir");
   return { root, dir };
@@ -39,10 +40,15 @@ test("CLI validates the draft and rejects invalid manifests and missing evidence
     const pluginPath = join(dir, "plugin.json");
     const plugin = JSON.parse(await readFile(pluginPath, "utf8"));
     plugin.unexpected = true;
+    const ui = plugin.extensions["com.openai"].interface;
+    const displayName = ui.displayName;
+    ui.displayName = "a".repeat(31);
     await writeFile(pluginPath, JSON.stringify(plugin));
     result = run(dir);
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /plugin\.json: schema:/);
+    assert.match(result.stderr, /interface\.displayName:/);
+    ui.displayName = displayName;
     delete plugin.unexpected;
     await writeFile(pluginPath, JSON.stringify(plugin));
     const mcpPath = join(dir, "mcp.json");
@@ -134,43 +140,22 @@ test("CLI crashes on malformed or missing manifests without creating an archive"
 });
 
 test("OpenAI interface limits accept boundaries and reject overflows", async () => {
-  const { root, dir } = await fixture();
-  try {
-    const path = join(dir, "plugin.json");
-    const original = JSON.parse(await readFile(path, "utf8"));
-    for (const [field, limit] of [["displayName", 30], ["shortDescription", 30], ["longDescription", 4000]] as const) {
-      const plugin = structuredClone(original);
-      plugin.extensions["com.openai"].interface[field] = "a".repeat(limit);
-      await writeFile(path, JSON.stringify(plugin));
-      let result = run(dir);
-      assert.equal(result.status, 0, result.stderr);
-      plugin.extensions["com.openai"].interface[field] += "a";
-      await writeFile(path, JSON.stringify(plugin));
-      result = run(dir);
-      assert.notEqual(result.status, 0);
-      assert.match(result.stderr, new RegExp(`interface\\.${field}`));
-    }
-    for (const [field, count, length] of [["defaultPrompt", 3, 128], ["capabilities", 20, 120]] as const) {
-      const plugin = structuredClone(original);
-      const ui = plugin.extensions["com.openai"].interface;
-      ui[field] = Array(count).fill("a".repeat(length));
-      await writeFile(path, JSON.stringify(plugin));
-      let result = run(dir);
-      assert.equal(result.status, 0, result.stderr);
-      ui[field][0] += "a";
-      await writeFile(path, JSON.stringify(plugin));
-      result = run(dir);
-      assert.notEqual(result.status, 0);
-      assert.match(result.stderr, new RegExp(`interface\\.${field}`));
-      ui[field][0] = "a";
-      ui[field].push("a");
-      await writeFile(path, JSON.stringify(plugin));
-      result = run(dir);
-      assert.notEqual(result.status, 0);
-      assert.match(result.stderr, new RegExp(`interface\\.${field}`));
-    }
-  } finally {
-    await rm(root, { recursive: true, force: true });
+  const plugin = JSON.parse(await readFile(join(source, "plugin.json"), "utf8"));
+  const ui = plugin.extensions["com.openai"].interface;
+  for (const [field, limit] of [["displayName", 30], ["shortDescription", 30], ["longDescription", 4000]] as const) {
+    const value = "a".repeat(limit);
+    assert.deepEqual(interfaceLimitErrors({ ...ui, [field]: value }), []);
+    assert.deepEqual(interfaceLimitErrors({ ...ui, [field]: value + "a" }), [
+      `interface.${field}: expected a string of at most ${limit} characters.`,
+    ]);
+  }
+  for (const [field, count, length] of [["defaultPrompt", 3, 128], ["capabilities", 20, 120]] as const) {
+    const value = "a".repeat(length);
+    const values = Array(count).fill(value);
+    const error = `interface.${field}: expected at most ${count} strings of at most ${length} characters each.`;
+    assert.deepEqual(interfaceLimitErrors({ ...ui, [field]: values }), []);
+    assert.deepEqual(interfaceLimitErrors({ ...ui, [field]: [value + "a", ...values.slice(1)] }), [error]);
+    assert.deepEqual(interfaceLimitErrors({ ...ui, [field]: [...values, value] }), [error]);
   }
 });
 

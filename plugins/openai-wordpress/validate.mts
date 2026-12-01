@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
 import Ajv2020 from "ajv/dist/2020.js";
+import { interfaceLimitErrors } from "./interface-limits.mts";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const icon = resolve(root, "../../apps/marketing/public/favicon.svg");
@@ -76,15 +77,7 @@ for (const field of ["websiteURL", "supportURL", "privacyPolicyURL", "termsOfSer
 for (const field of ["logo", "composerIcon"]) {
   if (ui[field] !== "./assets/icon.svg") fail(`interface.${field}: update the packaging step for the chosen asset.`);
 }
-for (const [field, max] of [["displayName", 30], ["shortDescription", 30], ["longDescription", 4000]] as const) {
-  if (typeof ui[field] !== "string" || ui[field].length > max) fail(`interface.${field}: expected a string of at most ${max} characters.`);
-}
-for (const [field, count, length] of [["defaultPrompt", 3, 128], ["capabilities", 20, 120]] as const) {
-  if (!Array.isArray(ui[field]) || ui[field].length > count ||
-      ui[field].some((value: unknown) => typeof value !== "string" || value.length > length)) {
-    fail(`interface.${field}: expected at most ${count} strings of at most ${length} characters each.`);
-  }
-}
+errors.push(...interfaceLimitErrors(ui));
 await access(icon);
 
 if (!isDeepStrictEqual(mcp.mcpServers, {
