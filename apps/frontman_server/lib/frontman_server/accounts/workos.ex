@@ -270,8 +270,27 @@ defmodule FrontmanServer.Accounts.WorkOS do
   end
 
   defp sign_in_account(%{provider: "email"} = profile) do
-    user = Repo.get_by(User, email: profile.provider_email)
     identities = Repo.all_by(UserIdentity, provider_id: profile.provider_id)
+    identity = Enum.find(identities, List.first(identities), &(&1.provider == "email"))
+    email_match = Repo.get_by(User, email: profile.provider_email)
+
+    with {:ok, user} <- email_owner(identity, email_match) do
+      verified_email_account(profile, user, identity, identities)
+    end
+  end
+
+  defp sign_in_account(profile) do
+    identity = Repo.one(UserIdentity.for_provider_identity(profile.provider, profile.provider_id))
+    existing_user = Repo.get_by(User, email: profile.provider_email)
+    {:ok, identity, existing_user}
+  end
+
+  defp email_owner(nil, email_match), do: {:ok, email_match}
+  defp email_owner(identity, nil), do: {:ok, Repo.get!(User, identity.user_id)}
+  defp email_owner(%{user_id: id}, %User{id: id} = user), do: {:ok, user}
+  defp email_owner(_, _), do: {:error, :external_identity_conflict}
+
+  defp verified_email_account(profile, user, identity, identities) do
     owner_id = user && user.id
 
     cond do
@@ -286,14 +305,8 @@ defmodule FrontmanServer.Accounts.WorkOS do
         {:error, :external_identity_conflict}
 
       true ->
-        {:ok, Enum.find(identities, List.first(identities), &(&1.provider == "email")), user}
+        {:ok, identity, user}
     end
-  end
-
-  defp sign_in_account(profile) do
-    identity = Repo.one(UserIdentity.for_provider_identity(profile.provider, profile.provider_id))
-    existing_user = Repo.get_by(User, email: profile.provider_email)
-    {:ok, identity, existing_user}
   end
 
   defp build_oauth_multi(%UserIdentity{} = identity, _existing_user, _profile, _signup_framework) do

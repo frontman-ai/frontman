@@ -96,6 +96,21 @@ defmodule FrontmanServerWeb.OAuthControllerTest do
 
       assert_signup(user, "email", "workos-user")
 
+      new_email = "updated@example.com"
+
+      token =
+        extract_user_token(fn url ->
+          Accounts.deliver_user_update_email_instructions(
+            %{user | email: new_email},
+            user.email,
+            url
+          )
+        end)
+
+      confirmed = get(resumed, ~p"/users/settings/confirm-email/#{token}")
+      assert Phoenix.Flash.get(confirmed.assigns.flash, :info) == "Email changed successfully."
+      assert Repo.reload!(user).email == new_email
+
       Repo.delete_all(Oban.Job)
       observed_at = ~U[2026-06-02 12:00:00Z]
       user |> Ecto.Changeset.change(first_message_at: observed_at) |> Repo.update!()
@@ -110,6 +125,7 @@ defmodule FrontmanServerWeb.OAuthControllerTest do
         build_conn() |> sign_in("email", %{email: email.user.email}) |> assert_signed_in()
 
       assert returned.id == user.id
+      assert returned.email == new_email
       assert returned.first_message_at == observed_at
       assert DateTime.compare(returned.last_signed_in_at, old_login) == :gt
       assert DateTime.compare(Repo.reload!(identity).last_signed_in_at, old_login) == :gt
