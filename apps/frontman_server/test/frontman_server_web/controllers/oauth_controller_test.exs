@@ -69,11 +69,7 @@ defmodule FrontmanServerWeb.OAuthControllerTest do
 
       assert {:error, :rollback} =
                Repo.transact(fn ->
-                 conn
-                 |> sign_in()
-                 |> assert_signed_in()
-                 |> assert_signup()
-
+                 conn |> sign_in() |> assert_signed_in() |> assert_signup()
                  {:error, :rollback}
                end)
 
@@ -96,20 +92,16 @@ defmodule FrontmanServerWeb.OAuthControllerTest do
 
       assert_signup(user, "email", "workos-user")
 
-      new_email = "updated@example.com"
+      updated = %{user | email: "updated@example.com"}
 
       token =
         extract_user_token(fn url ->
-          Accounts.deliver_user_update_email_instructions(
-            %{user | email: new_email},
-            user.email,
-            url
-          )
+          Accounts.deliver_user_update_email_instructions(updated, user.email, url)
         end)
 
       confirmed = get(resumed, ~p"/users/settings/confirm-email/#{token}")
       assert Phoenix.Flash.get(confirmed.assigns.flash, :info) == "Email changed successfully."
-      assert Repo.reload!(user).email == new_email
+      assert Repo.reload!(user).email == updated.email
 
       Repo.delete_all(Oban.Job)
       observed_at = ~U[2026-06-02 12:00:00Z]
@@ -121,11 +113,10 @@ defmodule FrontmanServerWeb.OAuthControllerTest do
 
       expect_auth(oauth_body(), 200, email)
 
-      returned =
-        build_conn() |> sign_in("email", %{email: email.user.email}) |> assert_signed_in()
+      returned = build_conn() |> sign_in("email", %{email: user.email}) |> assert_signed_in()
 
       assert returned.id == user.id
-      assert returned.email == new_email
+      assert returned.email == updated.email
       assert returned.first_message_at == observed_at
       assert DateTime.compare(returned.last_signed_in_at, old_login) == :gt
       assert DateTime.compare(Repo.reload!(identity).last_signed_in_at, old_login) == :gt
@@ -185,16 +176,19 @@ defmodule FrontmanServerWeb.OAuthControllerTest do
       assert all_enqueued() == []
     end
 
-    test "known identity wins over a conflicting email match", %{conn: conn} do
-      owner = user_fixture()
-      other = user_fixture(email: "signup@example.com")
-      identity_fixture(owner, provider: "github", provider_id: "github-id")
-      expect_auth(oauth_body(), 200, profile())
-      signed_in = conn |> sign_in() |> assert_signed_in()
-      assert signed_in.id == owner.id
-      assert Accounts.list_user_identities(other) == []
-      assert Repo.aggregate(User, :count) == 2
-      assert all_enqueued() == []
+    for {provider, method} <- [{"github", "GitHubOAuth"}, {"email", "MagicAuth"}] do
+      test "#{provider} login with a subject owned by A and email owned by B", %{conn: conn} do
+        owner = user_fixture()
+        other = user_fixture(email: "signup@example.com")
+        linked = identity_fixture(owner, provider: unquote(provider), provider_id: "workos-user")
+        expect_auth(oauth_body(), 200, profile(unquote(method), linked.provider_id))
+        result = sign_in(conn, unquote(provider), %{email: other.email})
+        assert_conflict_result(unquote(provider), result, owner)
+        assert Repo.get!(UserIdentity, linked.id).user_id == owner.id
+        assert Accounts.list_user_identities(other) == []
+        assert Repo.aggregate(User, :count) == 2
+        assert all_enqueued() == []
+      end
     end
   end
 
@@ -213,7 +207,7 @@ defmodule FrontmanServerWeb.OAuthControllerTest do
       @tag status: status, response: response
       test "#{label} leaves no account, identity, jobs, or session", context do
         expect_auth(oauth_body(), context.status, context.response)
-        started = post(context.conn, ~p"/auth/github")
+        started = post(context.conn, ~p"/auth/email", email: "signup@example.com")
         state = get_session(started, :oauth_signin_state)["state"]
         conn = get(started, ~p"/auth/callback", %{"code" => "code", "state" => state})
         assert redirected_to(conn) == ~p"/users/log-in"
@@ -379,6 +373,14 @@ defmodule FrontmanServerWeb.OAuthControllerTest do
       assert Repo.aggregate(User, :count) == 1
       assert all_enqueued() == []
     end
+  end
+
+  defp assert_conflict_result("github", result, owner),
+    do: assert(assert_signed_in(result).id == owner.id)
+
+  defp assert_conflict_result("email", result, _owner) do
+    assert redirected_to(result) == ~p"/users/log-in"
+    refute get_session(result, :user_token)
   end
 
   defp sign_in(conn, provider \\ "github", params \\ %{}) do
