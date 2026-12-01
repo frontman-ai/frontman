@@ -19,6 +19,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Classify paths for core CI
+    runs-on: ubuntu-latest
+    outputs:
+      core: ${{ steps.paths.outputs.core }}
+      marketing: ${{ steps.paths.outputs.marketing }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          sparse-checkout: scripts/ci
+
+      - name: Test core CI path decisions
+        run: bash scripts/ci/test-core-checks.sh
+
+      - name: Compare the PR merge result with its base
+        id: paths
+        run: bash scripts/ci/core-checks.sh "$GITHUB_EVENT_NAME" "${GITHUB_SHA}^1" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
   source-comments:
     name: Check source comments
     runs-on: ubuntu-latest
@@ -42,8 +61,17 @@ jobs:
 
   build:
     name: Build
+    needs: changes
+    if: &run-core ${{ needs.changes.result != 'success' || (!cancelled() && needs.changes.outputs.core != 'false') }}
     runs-on: ubuntu-latest
     steps:
+      - &require-changes
+        name: Require successful change detection
+        if: always() && needs.changes.result != 'success'
+        run: |
+          echo "::error::Cannot classify changed paths. See the Classify paths for core CI job."
+          exit 1
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -73,12 +101,16 @@ jobs:
 
   test-frontman-client:
     name: Test frontman-client
+    needs: changes
+    if: *run-core
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: write
       checks: write
     steps:
+      - *require-changes
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -108,16 +140,21 @@ jobs:
         with:
           filename: libs/frontman-client/coverage/cobertura-coverage.xml
           overall_coverage_fail_threshold: 0
+          artifact_download_workflow_names: CI
           artifact_name: coverage-${{ github.job }}-%name%
 
   test-frontman-core:
     name: Test frontman-core
+    needs: changes
+    if: *run-core
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: write
       checks: write
     steps:
+      - *require-changes
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -147,16 +184,21 @@ jobs:
         with:
           filename: libs/frontman-core/coverage/cobertura-coverage.xml
           overall_coverage_fail_threshold: 0
+          artifact_download_workflow_names: CI
           artifact_name: coverage-${{ github.job }}-%name%
 
   test-frontman-nextjs:
     name: Test frontman-nextjs
+    needs: changes
+    if: *run-core
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: write
       checks: write
     steps:
+      - *require-changes
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -189,16 +231,21 @@ jobs:
         with:
           filename: libs/frontman-nextjs/coverage/cobertura-coverage.xml
           overall_coverage_fail_threshold: 0
+          artifact_download_workflow_names: CI
           artifact_name: coverage-${{ github.job }}-%name%
 
   test-react-statestore:
     name: Test react-statestore
+    needs: changes
+    if: *run-core
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: write
       checks: write
     steps:
+      - *require-changes
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -228,16 +275,21 @@ jobs:
         with:
           filename: libs/react-statestore/coverage/cobertura-coverage.xml
           overall_coverage_fail_threshold: 0
+          artifact_download_workflow_names: CI
           artifact_name: coverage-${{ github.job }}-%name%
 
   test-client:
     name: Test client
+    needs: changes
+    if: *run-core
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: write
       checks: write
     steps:
+      - *require-changes
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -267,6 +319,7 @@ jobs:
         with:
           filename: libs/client/coverage/cobertura-coverage.xml
           overall_coverage_fail_threshold: 0
+          artifact_download_workflow_names: CI
           artifact_name: coverage-${{ github.job }}-%name%
 
   lint-client:
@@ -434,8 +487,11 @@ jobs:
 
   dead-code:
     name: Dead code analysis
+    needs: changes
+    if: *run-core
     runs-on: ubuntu-latest
     steps:
+      - *require-changes
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -472,8 +528,11 @@ jobs:
 
   check-marketing-links:
     name: Check marketing broken links
+    needs: changes
+    if: ${{ needs.changes.result != 'success' || (!cancelled() && needs.changes.outputs.marketing != 'false') }}
     runs-on: ubuntu-latest
     steps:
+      - *require-changes
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -590,7 +649,10 @@ jobs:
   test-frontman-server:
     name: Test frontman-server
     runs-on: self-hosted
+    env:
+      MISE_AUTO_INSTALL: "false"
     permissions:
+      actions: read
       contents: read
       pull-requests: write
       checks: write
@@ -627,10 +689,13 @@ jobs:
         uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d
         with:
           install: true
-          cache: true
+          install_args: erlang elixir
+          cache: false
 
       - name: Verify toolchain pins
-        run: make verify-toolchain-pins
+        run: |
+          make verify-toolchain-pins
+          mix --version
 
       - name: Install Hex/Rebar
         run: make setup-elixir-tools
@@ -689,6 +754,7 @@ jobs:
         with:
           filename: apps/frontman_server/cover/cobertura.xml
           overall_coverage_fail_threshold: 0
+          artifact_download_workflow_names: CI
           artifact_name: coverage-${{ github.job }}-%name%
 
       - name: Drop per-run test database
