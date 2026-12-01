@@ -84,7 +84,7 @@ defmodule FrontmanServerWeb.OAuthControllerTest do
       pending = get_session(started, :connect_handoff)
       form = get(started, ~p"/users/log-in?framework=nextjs")
       assert html_response(form, 200) =~ ~s(action="/auth/email")
-      request = post(form, ~p"/auth/email", email: email.user.email)
+      request = post(form, ~p"/auth/email", email: "  Signup@Example.COM  ")
       query = URI.decode_query(URI.parse(redirected_to(request)).query)
       assert %{"provider" => "authkit", "login_hint" => "signup@example.com"} = query
       resumed = get(request, ~p"/auth/callback", code: "code", state: query["state"])

@@ -19,8 +19,8 @@ defmodule FrontmanServerWeb.OAuthController do
   plug(FrontmanServerWeb.ConnectHandoff)
 
   def request(conn, %{"provider" => provider}) do
-    provider = if provider == "email", do: {:email, conn.body_params["email"]}, else: provider
-    authorize(conn, provider, url(~p"/auth/callback"), :oauth_signin_state)
+    method = %{provider: provider, email: conn.body_params["email"]}
+    authorize(conn, method, url(~p"/auth/callback"), :oauth_signin_state)
   end
 
   def callback(conn, params) do
@@ -134,7 +134,7 @@ defmodule FrontmanServerWeb.OAuthController do
   end
 
   def link_request(conn, %{"provider" => provider}) do
-    authorize(conn, provider, url(~p"/auth/link/callback"), :oauth_state)
+    authorize(conn, %{provider: provider}, url(~p"/auth/link/callback"), :oauth_state)
   end
 
   def link_callback(conn, params) do
@@ -183,10 +183,11 @@ defmodule FrontmanServerWeb.OAuthController do
     end
   end
 
-  defp authorize(conn, provider, redirect_uri, key) do
+  defp authorize(conn, method, redirect_uri, key) do
     state = :crypto.strong_rand_bytes(16) |> Base.url_encode64(padding: false)
+    request = Map.merge(method, %{redirect_uri: redirect_uri, state: state})
 
-    case Accounts.get_oauth_authorization_url(provider, redirect_uri, state) do
+    case Accounts.get_oauth_authorization_url(request) do
       {:ok, url} ->
         conn
         |> put_session(key, %{

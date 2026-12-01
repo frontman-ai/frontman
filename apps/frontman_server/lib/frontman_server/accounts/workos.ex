@@ -95,45 +95,30 @@ defmodule FrontmanServer.Accounts.WorkOS do
     end
   end
 
-  @doc """
-  Generates a WorkOS authorization URL for the given provider.
+  @doc "Builds a hosted WorkOS authorization URL for a sign-in or provider link request."
+  def get_authorization_url(%{provider: "email", email: email} = request) do
+    case apply_action(User.sign_in_email_changeset(email), :validate) do
+      {:ok, user} ->
+        opts = Map.take(request, [:redirect_uri, :state])
+        opts = Map.merge(opts, %{provider: "authkit", login_hint: user.email, max_age: 0})
+        {:ok, WorkOS.UserManagement.get_authorization_url(workos_client(), opts)}
 
-  ## Examples
-
-      iex> get_authorization_url("github", "http://localhost:4000/auth/github/callback")
-      {:ok, "https://api.workos.com/..."}
-
-  """
-  def get_authorization_url(provider, redirect_uri, state \\ nil)
-
-  def get_authorization_url({:email, email}, redirect_uri, state) when is_binary(email) do
-    hint = email |> String.trim() |> String.downcase()
-    changeset = User.email_changeset(%User{}, %{email: hint}, validate_unique: false)
-
-    if changeset.valid? do
-      authorization_url("authkit", redirect_uri, state, %{
-        login_hint: get_field(changeset, :email),
-        max_age: 0
-      })
-    else
-      {:error, :invalid_email}
+      {:error, _changeset} ->
+        {:error, :invalid_email}
     end
   end
 
-  def get_authorization_url({:email, _}, _, _), do: {:error, :invalid_email}
-
-  def get_authorization_url(provider, redirect_uri, state)
+  def get_authorization_url(%{provider: provider} = request)
       when provider in @supported_providers do
-    authorization_url(provider_to_workos(provider), redirect_uri, state, %{})
-  end
+    opts =
+      request
+      |> Map.take([:redirect_uri, :state])
+      |> Map.put(:provider, provider_to_workos(provider))
 
-  def get_authorization_url(_, _, _), do: {:error, :unsupported_provider}
-
-  defp authorization_url(provider, redirect_uri, state, extra) do
-    opts = Map.merge(extra, %{provider: provider, redirect_uri: redirect_uri, state: state})
-    opts = Map.reject(opts, fn {_, v} -> is_nil(v) end)
     {:ok, WorkOS.UserManagement.get_authorization_url(workos_client(), opts)}
   end
+
+  def get_authorization_url(_request), do: {:error, :unsupported_provider}
 
   @doc """
   Authenticates a user with an OAuth authorization code.

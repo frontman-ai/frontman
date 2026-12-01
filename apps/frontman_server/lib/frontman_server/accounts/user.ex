@@ -113,6 +113,13 @@ defmodule FrontmanServer.Accounts.User do
     |> validate_email(opts)
   end
 
+  def sign_in_email_changeset(email) do
+    %__MODULE__{}
+    |> cast(%{email: email}, [:email])
+    |> update_change(:email, fn value -> value |> String.trim() |> String.downcase() end)
+    |> validate_email(validate_unique: false)
+  end
+
   defp validate_email(changeset, opts) do
     changeset =
       changeset
