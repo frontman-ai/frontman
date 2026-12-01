@@ -35,19 +35,13 @@ defmodule FrontmanServer.Accounts.User do
     timestamps(type: :utc_datetime)
   end
 
-  def for_workos_update(id, expected_subject, email \\ nil) do
-    query = from(user in __MODULE__, where: user.id == ^id, select: user)
+  def unclaimed_workos_account(id, email) do
+    unclaimed = from u in __MODULE__, where: u.id == ^id and is_nil(u.workos_user_id), select: u
+    if is_nil(email), do: unclaimed, else: where(unclaimed, [u], u.email == ^email)
+  end
 
-    query =
-      case expected_subject do
-        nil -> where(query, [user], is_nil(user.workos_user_id))
-        subject -> where(query, [user], user.workos_user_id == ^subject)
-      end
-
-    case email do
-      nil -> query
-      email -> where(query, [user], user.email == ^email)
-    end
+  def workos_owner(id, subject) do
+    from u in __MODULE__, where: u.id == ^id and u.workos_user_id == ^subject, select: u
   end
 
   def without_first_message(user_id) do

@@ -488,7 +488,7 @@ defmodule FrontmanServer.Accounts.WorkOS do
   end
 
   defp claim_subject(%User{workos_user_id: nil, id: id}, subject, email, updates) do
-    query = User.for_workos_update(id, nil, email)
+    query = User.unclaimed_workos_account(id, email)
 
     case Repo.update_all(query, set: [{:workos_user_id, subject} | updates]) do
       {1, [user]} -> {:ok, user, :claimed}
@@ -511,7 +511,7 @@ defmodule FrontmanServer.Accounts.WorkOS do
   defp claim_subject(_user, _subject, _email, _updates), do: {:error, :external_identity_conflict}
 
   defp update_owner(id, subject, updates) do
-    case Repo.update_all(User.for_workos_update(id, subject), set: updates) do
+    case Repo.update_all(User.workos_owner(id, subject), set: updates) do
       {1, [user]} -> {:ok, user, :owned}
       {0, []} -> {:error, :external_identity_conflict}
     end
