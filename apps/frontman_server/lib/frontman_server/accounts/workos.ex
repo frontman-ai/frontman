@@ -134,8 +134,8 @@ defmodule FrontmanServer.Accounts.WorkOS do
   def authenticate_with_code(code, signup_framework)
       when is_binary(code) and code != "" and
              (is_nil(signup_framework) or is_binary(signup_framework)) do
-    with {:ok, profile} <- authenticate_with_code_raw(code) do
-      find_or_create_user_from_oauth(profile, signup_framework)
+    with {:ok, method, claims} <- exchange_code(code) do
+      sign_in_authenticated_user(method, claims, signup_framework)
     end
   end
 
@@ -170,9 +170,8 @@ defmodule FrontmanServer.Accounts.WorkOS do
       pending_authentication_token: pending_authentication_token
     }
 
-    with {:ok, response_body} <- post_authenticate_request(body, "email verify"),
-         {:ok, profile} <- parse_auth_response(response_body) do
-      find_or_create_user_from_oauth(profile, signup_framework)
+    with {:ok, method, claims} <- post_authenticate_request(body, "email verify") do
+      sign_in_authenticated_user(method, claims, signup_framework)
     end
   end
 
@@ -199,9 +198,12 @@ defmodule FrontmanServer.Accounts.WorkOS do
   Returns `{:ok, identity}` on success or `{:error, changeset}` on failure.
   """
   def link_provider(%User{} = user, code) when is_binary(code) and code != "" do
-    case authenticate_with_code_raw(code) do
-      {:ok, %{provider: "email"}} -> {:error, :unsupported_provider}
-      {:ok, profile} -> Repo.insert(build_identity_changeset(user, profile))
+    with {:ok, method, claims} <- exchange_code(code),
+         {:ok, %{provider: provider} = profile} when provider in @supported_providers <-
+           parse_profile(method, claims) do
+      Repo.insert(build_identity_changeset(user, profile))
+    else
+      {:ok, _profile} -> {:error, :unsupported_provider}
       error -> error
     end
   end
@@ -260,8 +262,10 @@ defmodule FrontmanServer.Accounts.WorkOS do
     end
   end
 
-  defp find_or_create_user_from_oauth(profile, signup_framework) do
-    with {:ok, identity, user} <- sign_in_account(profile) do
+  @doc "Resolves identity data from a successful server-side WorkOS exchange, never from browser parameters."
+  def sign_in_authenticated_user(method, claims, signup_framework) do
+    with {:ok, profile} <- parse_profile(method, claims),
+         {:ok, identity, user} <- sign_in_account(profile) do
       case Repo.transaction(build_oauth_multi(identity, user, profile, signup_framework)) do
         {:ok, %{user: user}} -> {:ok, user}
         {:error, _step, reason, _changes} -> {:error, reason}
@@ -366,7 +370,7 @@ defmodule FrontmanServer.Accounts.WorkOS do
   defp provider_to_workos("github"), do: "GitHubOAuth"
   defp provider_to_workos("google"), do: "GoogleOAuth"
 
-  defp authenticate_with_code_raw(code) do
+  defp exchange_code(code) do
     body = %{
       client_id: workos_client_id(),
       client_secret: workos_api_key(),
@@ -374,9 +378,7 @@ defmodule FrontmanServer.Accounts.WorkOS do
       code: code
     }
 
-    with {:ok, response_body} <- post_authenticate_request(body, "auth") do
-      parse_auth_response(response_body)
-    end
+    post_authenticate_request(body, "auth")
   end
 
   defp post_authenticate_request(body, context, attempt \\ 1) do
@@ -393,8 +395,12 @@ defmodule FrontmanServer.Accounts.WorkOS do
              connect_options: [timeout: Keyword.fetch!(config, :connect_timeout_ms)]
            ] ++ Application.get_env(:frontman_server, :workos_req_options, [])
          ) do
-      {:ok, %Req.Response{status: 200, body: response_body}} ->
-        {:ok, response_body}
+      {:ok,
+       %Req.Response{status: 200, body: %{"authentication_method" => method, "user" => user}}} ->
+        {:ok, method, user}
+
+      {:ok, %Req.Response{status: 200}} ->
+        {:error, :invalid_auth_response}
 
       {:ok, %Req.Response{status: status, body: error_body}} ->
         Logger.debug("WorkOS #{context} error - status: #{status}")
@@ -420,8 +426,7 @@ defmodule FrontmanServer.Accounts.WorkOS do
     end
   end
 
-  defp parse_auth_response(%{"user" => user, "authentication_method" => authentication_method})
-       when is_map(user) do
+  defp parse_profile(authentication_method, user) when is_map(user) do
     with {:ok, user_id} <- require_non_empty_binary(user["id"], :user_id),
          {:ok, user_email} <- require_non_empty_binary(user["email"], :user_email),
          {:ok, auth_method} <-
@@ -439,9 +444,7 @@ defmodule FrontmanServer.Accounts.WorkOS do
     end
   end
 
-  defp parse_auth_response(body) do
-    {:error, {:invalid_auth_response, body}}
-  end
+  defp parse_profile(_, _), do: {:error, :invalid_auth_response}
 
   defp require_non_empty_binary("", field), do: {:error, {:invalid_auth_response_field, field}}
   defp require_non_empty_binary(value, _field) when is_binary(value), do: {:ok, value}

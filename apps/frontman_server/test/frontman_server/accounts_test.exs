@@ -103,6 +103,35 @@ defmodule FrontmanServer.AccountsTest do
   end
 
   describe "OAuth registration" do
+    test "verified email keeps its owner after an address change and rejects a conflicting owner" do
+      email = unique_user_email()
+      claims = %{"id" => "email-subject", "email" => email, "email_verified" => true}
+      resolve = &Accounts.WorkOS.sign_in_authenticated_user("MagicAuth", &1, "wordpress")
+
+      assert {:error, {:invalid_auth_response_field, :email_verified}} =
+               resolve.(%{claims | "email_verified" => false})
+
+      refute Accounts.get_user_by_email(email)
+      assert {:ok, %{id: id} = user} = resolve.(claims)
+
+      assert [identity] = Accounts.list_user_identities(user)
+      assert {identity.provider, identity.provider_id} == {"email", claims["id"]}
+      assert Repo.aggregate(Oban.Job, :count) == 4
+      changed = %{user | email: unique_user_email()}
+
+      send_link = &Accounts.deliver_user_update_email_instructions(changed, email, &1)
+      token = extract_user_token(send_link)
+      assert {:ok, _} = Accounts.update_user_email(user, token)
+      assert {:ok, %{id: ^id} = returned} = resolve.(claims)
+      assert returned.email == changed.email
+      other = user_fixture(email: email)
+      assert {:error, :external_identity_conflict} = resolve.(claims)
+      assert Accounts.list_user_identities(other) == []
+      assert Accounts.list_user_identities(user) |> Enum.map(& &1.id) == [identity.id]
+      assert Repo.aggregate(User, :count) == 2
+      assert Repo.aggregate(Oban.Job, :count) == 4
+    end
+
     test "inserts valid provider input without accepting a forged first-message timestamp" do
       email = unique_user_email()
 
