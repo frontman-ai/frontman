@@ -17,7 +17,6 @@ defmodule FrontmanServer.Accounts.User do
   @foreign_key_type :binary_id
   schema "users" do
     field(:email, :string)
-    field(:workos_user_id, :string)
     field(:name, :string)
     field(:password, :string, virtual: true, redact: true)
     field(:hashed_password, :string, redact: true)
@@ -33,15 +32,6 @@ defmodule FrontmanServer.Accounts.User do
     has_one(:billing_subscription, through: [:billing_customer, :subscription])
 
     timestamps(type: :utc_datetime)
-  end
-
-  def unclaimed_workos_account(id, email) do
-    unclaimed = from u in __MODULE__, where: u.id == ^id and is_nil(u.workos_user_id), select: u
-    if is_nil(email), do: unclaimed, else: where(unclaimed, [u], u.email == ^email)
-  end
-
-  def workos_owner(id, subject) do
-    from u in __MODULE__, where: u.id == ^id and u.workos_user_id == ^subject, select: u
   end
 
   def without_first_message(user_id) do
@@ -82,8 +72,6 @@ defmodule FrontmanServer.Accounts.User do
     |> validate_length(:name, min: 1, max: 255)
     |> unsafe_validate_unique(:email, FrontmanServer.Repo)
     |> unique_constraint(:email)
-    |> unique_constraint(:workos_user_id)
-    |> check_constraint(:workos_user_id, name: :users_workos_user_id_not_blank)
     |> put_change(:confirmed_at, now)
     |> put_change(:last_signed_in_at, now)
   end

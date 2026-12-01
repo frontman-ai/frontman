@@ -52,15 +52,12 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
   test "assistant login context requires a live session-backed handoff", %{conn: conn} do
     generic = get(conn, "/users/log-in?from=chatgpt")
     refute html_response(generic, 200) =~ ~s(id="assistant-requirements")
-    handoff = get(conn, "/auth/mcp/workos?external_auth_id=private-request")
-    pending = get_session(handoff, :connect_handoff)
-    unrelated = get(conn, "/users/log-in", return_to: get_session(handoff, :user_return_to))
-    refute html_response(unrelated, 200) =~ ~s(id="assistant-requirements")
-
-    conn = handoff |> recycle() |> get("/users/log-in")
+    conn = get(conn, "/auth/mcp/workos?external_auth_id=private-request")
+    pending = get_session(conn, :connect_handoff)
+    conn = conn |> recycle() |> get("/users/log-in")
     page = html_response(conn, 200)
     assert page =~ "Turn your next customer conversation into a better sales page"
-    assert page =~ "Sign in or sign up for Frontman"
+    assert page =~ "Continue with email"
     assert page =~ "no separate AI-provider API key"
     assert page =~ "active Frontman plan or eligible trial"
     assert page =~ "Continue with Google"
@@ -74,20 +71,11 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
     refute html_response(conn, 200) =~ ~s(id="assistant-requirements")
   end
 
-  test "canceling sign-in keeps the original assistant setup for retry", %{conn: conn} do
-    handoff = get(conn, "/auth/mcp/workos?external_auth_id=private-request")
-    pending = get_session(handoff, :connect_handoff)
-    return_to = "/auth/mcp/workos/pending?ref=#{pending["ref"]}"
-    login = handoff |> recycle() |> get(redirected_to(handoff))
-
-    for {provider, params} <- [
-          {"email", %{email: "alex@example.com"}},
-          {"google", %{}},
-          {"github", %{}}
-        ] do
-      path = "/auth/#{provider}"
-      assert html_response(login, 200) =~ ~s(action="#{path}")
-      started = login |> recycle() |> post(path, params)
+  test "Google and GitHub cancellation retain the setup context for retry", %{conn: conn} do
+    for provider <- ~w(google github) do
+      started = get(conn, "/auth/mcp/workos?external_auth_id=private-request")
+      pending = get_session(started, :connect_handoff)
+      started = started |> recycle() |> post("/auth/#{provider}")
       state = get_session(started, :oauth_signin_state)["state"]
 
       returned =
@@ -97,14 +85,10 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
 
       assert redirected_to(returned) == "/users/log-in"
       assert get_session(returned, :connect_handoff) == pending
-      assert get_session(returned, :user_return_to) == return_to
+      assert get_session(returned, :user_return_to) =~ pending["ref"]
 
-      retry = returned |> recycle() |> get(redirected_to(returned))
-      assert html_response(retry, 200) =~ ~s(id="assistant-requirements")
-      retried = retry |> recycle() |> post(path, params)
-      query = URI.decode_query(URI.parse(redirected_to(retried)).query)
-      assert query["state"] == get_session(retried, :oauth_signin_state)["state"]
-      refute query["state"] == state
+      assert returned |> recycle() |> get("/users/log-in") |> html_response(200) =~
+               ~s(id="assistant-requirements")
     end
   end
 
@@ -276,17 +260,25 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
              "/users/log-in"
   end
 
-  test "unavailable WorkOS retains the handoff for both local and linked accounts", %{
+  test "ambiguous or cross-account identities render authorization failure and retain handoff", %{
     conn: conn
   } do
-    workos_unavailable()
-    linked = workos_user_fixture()
-    identity_fixture(linked, %{provider: "github"})
-    identity_fixture(linked, %{provider: "google"})
-
-    for user <- [user_fixture(), linked] do
+    for kind <- [:ambiguous, :cross_account] do
+      user = user_fixture()
       subscription_for_scope_fixture(user_scope_fixture(user))
       site = insert_site(user)
+      identity = identity_fixture(user, %{provider: "github"})
+
+      case kind do
+        :ambiguous ->
+          identity_fixture(user, %{provider: "google"})
+
+        :cross_account ->
+          identity_fixture(user_fixture(), %{
+            provider: "google",
+            provider_id: identity.provider_id
+          })
+      end
 
       started =
         conn |> recycle() |> log_in_user(user) |> get("/auth/mcp/workos?external_auth_id=private")
@@ -367,7 +359,6 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
   end
 
   test "rechecks subscription changes and records handoff telemetry", %{conn: conn} do
-    workos_unavailable()
     event = [:frontman_server, :mcp, :handoff]
     handler = :telemetry_test.attach_event_handlers(self(), [event])
     on_exit(fn -> :telemetry.detach(handler) end)
@@ -377,6 +368,8 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
     scope = user_scope_fixture(user)
     subscription = subscription_for_scope_fixture(scope, %{status: "past_due"})
     insert_site(user)
+    identity_fixture(user, %{provider: "github"})
+    identity_fixture(user, %{provider: "google"})
     started = conn |> log_in_user(user) |> get("/auth/mcp/workos?external_auth_id=private")
     pending = get_session(started, :connect_handoff)
     shown = started |> recycle() |> get(redirected_to(started))
@@ -622,17 +615,6 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
         assert Enum.any?(:telemetry.list_handlers(event), &(&1.id == Heap))
       end
     end
-  end
-
-  defp workos_unavailable do
-    config = Application.fetch_env!(:frontman_server, :workos_config)
-    on_exit(fn -> Application.put_env(:frontman_server, :workos_config, config) end)
-
-    Application.put_env(
-      :frontman_server,
-      :workos_config,
-      Keyword.put(config, :api_base, "http://127.0.0.1:0")
-    )
   end
 
   defp insert_site(user) do

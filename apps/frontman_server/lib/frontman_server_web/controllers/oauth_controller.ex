@@ -15,22 +15,13 @@ defmodule FrontmanServerWeb.OAuthController do
   import FrontmanServerWeb.UserAuth, only: [require_sudo_mode: 2]
 
   plug(:require_sudo_mode when action in [:link_request, :link_callback, :unlink])
-  plug(EmbeddedClientAuth when action in [:request, :email_request])
+  plug(EmbeddedClientAuth when action == :request)
   plug(FrontmanServerWeb.ConnectHandoff)
 
   def request(conn, %{"provider" => provider}) do
-    authorize(conn, :oauth_signin_state, fn state ->
-      Accounts.get_oauth_authorization_url(provider, url(~p"/auth/callback"), state)
-    end)
+    hint = if provider == "email", do: conn.body_params["email"]
+    authorize(conn, provider, url(~p"/auth/callback"), :oauth_signin_state, hint)
   end
-
-  def email_request(%{body_params: %{"email" => email}} = conn, _params) when is_binary(email) do
-    authorize(conn, :oauth_signin_state, fn state ->
-      Accounts.get_email_authorization_url(email, url(~p"/auth/callback"), state)
-    end)
-  end
-
-  def email_request(conn, _params), do: invalid_email(conn)
 
   def callback(conn, params) do
     if valid_state?(conn, params, :oauth_signin_state) do
@@ -142,10 +133,10 @@ defmodule FrontmanServerWeb.OAuthController do
     end
   end
 
+  def link_request(conn, %{"provider" => "email"}), do: send_resp(conn, :not_found, "Not Found")
+
   def link_request(conn, %{"provider" => provider}) do
-    authorize(conn, :oauth_state, fn state ->
-      Accounts.get_oauth_authorization_url(provider, url(~p"/auth/link/callback"), state)
-    end)
+    authorize(conn, provider, url(~p"/auth/link/callback"), :oauth_state)
   end
 
   def link_callback(conn, params) do
@@ -163,16 +154,7 @@ defmodule FrontmanServerWeb.OAuthController do
         |> put_flash(:info, "#{provider_display_name(identity.provider)} connected successfully.")
         |> redirect(to: ~p"/users/settings")
 
-      {:error, %error{}} when error in [AuthError, Req.TransportError, Ecto.Changeset] ->
-        complete_link(conn, %{})
-
-      {:error, {tag, _detail}}
-      when tag in [
-             :invalid_argument,
-             :invalid_auth_response,
-             :invalid_auth_response_field,
-             :invalid_authentication_method
-           ] ->
+      {:error, _reason} ->
         complete_link(conn, %{})
     end
   end
@@ -203,10 +185,10 @@ defmodule FrontmanServerWeb.OAuthController do
     end
   end
 
-  defp authorize(conn, key, authorization_url) do
+  defp authorize(conn, provider, redirect_uri, key, hint \\ nil) do
     state = :crypto.strong_rand_bytes(16) |> Base.url_encode64(padding: false)
 
-    case authorization_url.(state) do
+    case Accounts.get_oauth_authorization_url(provider, redirect_uri, state, hint) do
       {:ok, url} ->
         conn
         |> put_session(key, %{
@@ -219,16 +201,12 @@ defmodule FrontmanServerWeb.OAuthController do
         send_resp(conn, :not_found, "Not Found")
 
       {:error, :invalid_email} ->
-        invalid_email(conn)
+        conn
+        |> put_status(422)
+        |> put_flash(:error, "Enter a valid email address.")
+        |> put_view(FrontmanServerWeb.UserSessionHTML)
+        |> render(:new, form: Phoenix.Component.to_form(%{}, as: "user"))
     end
-  end
-
-  defp invalid_email(conn) do
-    conn
-    |> put_status(422)
-    |> put_flash(:error, "Enter a valid email address.")
-    |> put_view(FrontmanServerWeb.UserSessionHTML)
-    |> render(:new, form: Phoenix.Component.to_form(%{}, as: "user"))
   end
 
   defp valid_state?(_conn, %{"state" => ""}, _key), do: false

@@ -87,7 +87,6 @@ defmodule FrontmanServerWeb.Router do
     get("/callback", OAuthController, :callback)
     get("/verify-email", OAuthController, :verify_email_form)
     post("/verify-email", OAuthController, :verify_email)
-    post("/email", OAuthController, :email_request, log: false)
     post("/:provider", OAuthController, :request)
   end
 

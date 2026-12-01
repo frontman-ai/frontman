@@ -7,25 +7,9 @@ To start your Phoenix server:
 
 Now you can visit [`frontman.local:4000`](https://frontman.local:4000) from your browser.
 
-## Work email sign-in
-
-**Continue with email** opens hosted WorkOS AuthKit. To offer email codes to new users:
-
-1. Enable [Magic Auth](https://workos.com/docs/authkit/magic-auth) and allow signups in the WorkOS environment for this deployment.
-2. Register the server's `/auth/callback` URL as a redirect URI.
-3. Start an assistant connection with a new test mailbox. Complete email verification and check that setup resumes for the same assistant.
-
-WorkOS selects the authentication method according to the environment settings and organization policies. The email entered in Frontman is a hint, not proof of identity.
-
-### Upgrading an existing installation
-
-The WorkOS user ID identifies the account. Google, GitHub, and email are sign-in methods, not separate owners. Removing a method does not release its WorkOS user ID for another account.
-
-The migration moves ownership from `user_identities.provider_id` to `users.workos_user_id`. It stops if a subject is blank, a user has several subjects, or several users share a subject. Resolve inconsistent records against WorkOS before retrying; do not select an owner by email alone.
-
-During blue/green deployment, a database trigger maintains `user_identities.provider_id` for the old slot. New code reads ownership only from `users.workos_user_id`. After a user unlinks their last method, only the new release can resolve them by subject alone. Drain old auth traffic before allowing last-method unlink or upstream email changes. Do not roll back to the old binary with owners it cannot resolve. Retire the compatibility column and trigger after the rollback window.
-
 ## Hosted MCP access
+
+For work-email signup, enable Magic Auth and allow signups in the WorkOS environment configured for the server’s `/auth/callback`.
 
 Hosted MCP tool listing and calls require a current subscription with status
 `active` or an eligible `trialing` subscription. Canceled trials and free agent turns do not grant MCP access.

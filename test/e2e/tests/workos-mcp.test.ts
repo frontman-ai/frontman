@@ -47,7 +47,7 @@ describe("WorkOS MCP OAuth", () => {
     });
   });
 
-  it.each(["local", "linked", "conflict"])("checks the %s account handoff", { retry: 0 }, async (ownership) => {
+  it.each([false, true])("authenticates a synthetic user with linked provider=%s", { retry: 0 }, async (linked) => {
     const email = `mcp-${randomUUID()}@frontman.local`;
     const password = randomBytes(32).toString("base64url");
     let server: Server | undefined;
@@ -114,19 +114,25 @@ describe("WorkOS MCP OAuth", () => {
       `, email, password);
       userCreated = true;
 
-      if (ownership !== "local") {
-        phase = "WorkOS subject setup";
-        const workosId = fixture(`
+      if (linked) {
+        phase = "existing linked provider setup";
+        const sharedProviderId = fixture(`
         alias FrontmanServer.{Accounts, Repo}
+        alias FrontmanServer.Accounts.UserIdentity
         {:ok, _} = Application.ensure_all_started(:workos)
         client = WorkOS.client()
         user = Accounts.get_user_by_email(System.fetch_env!("E2E_MCP_EMAIL"))
-        {:ok, subject} = WorkOS.UserManagement.create_user(client, %{
-          email: user.email${ownership === "conflict" ? ", external_id: Ecto.UUID.generate()" : ""}})
-        Repo.update!(Ecto.Changeset.change(user, workos_user_id: subject.id))
-        IO.write(subject.id)
+        {:ok, second} = Accounts.register_user(%{
+          email: "second-" <> user.email, password: System.fetch_env!("E2E_MCP_PASSWORD"), name: "MCP E2E"})
+        {:ok, other} = WorkOS.UserManagement.create_user(client, %{email: "shared-" <> user.email})
+        nil = other.external_id
+        Repo.insert!(UserIdentity.changeset(%UserIdentity{}, %{
+          user_id: user.id, provider: "github", provider_id: other.id}))
+        Repo.insert!(UserIdentity.changeset(%UserIdentity{}, %{
+          user_id: second.id, provider: "google", provider_id: other.id}))
+        IO.write(other.id)
         `, email, password);
-        console.info(`Retained WorkOS E2E user: ${workosId}`);
+        console.info(`Retained WorkOS E2E user: ${sharedProviderId}`);
       }
 
       phase = "client registration";
@@ -160,22 +166,59 @@ describe("WorkOS MCP OAuth", () => {
       await loginSeededAccount(page, email, password);
       expect(await page.locator("#connect-selected-site").textContent()).toContain("owned.example");
       expect(await page.locator("#connect-continue").isVisible()).toBe(true);
-      if (ownership === "conflict") {
+      if (linked) {
+        phase = "shared provider handoff";
+        const shared = page.waitForResponse((response) =>
+          response.request().method() === "POST" && response.url().endsWith("/auth/mcp/workos/pending"));
+        await page.locator('form[action="/auth/mcp/workos/pending"] button').click();
+        expect((await shared).status()).toBe(400);
+        phase = "conflicting provider fixture";
+        const conflictProviderId = fixture(`
+          alias FrontmanServer.{Accounts, Repo}
+          alias FrontmanServer.Accounts.UserIdentity
+          {:ok, _} = Application.ensure_all_started(:workos)
+          client = WorkOS.client()
+          user = Accounts.get_user_by_email(System.fetch_env!("E2E_MCP_EMAIL"))
+          [identity] = Accounts.WorkOS.list_identities(user)
+          {:ok, other} = WorkOS.UserManagement.get_user(client, identity.provider_id)
+          nil = other.external_id
+          Accounts.get_user_by_email("second-" <> user.email) |> Repo.delete!()
+          Repo.delete!(identity)
+          conflict = Ecto.UUID.generate()
+          {:ok, conflicting} = WorkOS.UserManagement.create_user(client, %{
+            email: "conflict-" <> user.email, external_id: conflict})
+          Repo.insert!(UserIdentity.changeset(%UserIdentity{}, %{
+            user_id: user.id, provider: "github", provider_id: conflicting.id,
+            provider_name: conflict, provider_avatar_url: other.id}))
+          IO.write(conflicting.id)
+        `, email, password);
+        console.info(`Retained WorkOS E2E user: ${conflictProviderId}`);
+        phase = "conflicting provider authorization navigation";
+        await page.goto(authorize.toString());
         phase = "conflicting provider handoff";
         const rejected = page.waitForResponse((response) =>
           response.request().method() === "POST" && response.url().endsWith("/auth/mcp/workos/pending"));
         await page.locator('form[action="/auth/mcp/workos/pending"] button').click();
         expect((await rejected).status()).toBe(400);
-        phase = "check conflicting ownership was not overwritten";
+        phase = "existing provider fixture";
         fixture(`
-          alias FrontmanServer.Accounts
+          alias FrontmanServer.{Accounts, Repo}
+          alias FrontmanServer.Accounts.UserIdentity
           {:ok, _} = Application.ensure_all_started(:workos)
           client = WorkOS.client()
           user = Accounts.get_user_by_email(System.fetch_env!("E2E_MCP_EMAIL"))
-          {:ok, other} = WorkOS.UserManagement.get_user(client, user.workos_user_id)
-          true = is_binary(other.external_id) and other.external_id != user.id
+          [identity] = Accounts.WorkOS.list_identities(user)
+          {:ok, other} = WorkOS.UserManagement.get_user(client, identity.provider_id)
+          true = other.external_id == identity.provider_name
+          existing_id = identity.provider_avatar_url
+          Repo.delete!(identity)
+          {:ok, %{external_id: nil}} = WorkOS.UserManagement.get_user(client, existing_id)
+          {:ok, _} = WorkOS.UserManagement.update_user(client, existing_id, %{email: user.email})
+          Repo.insert!(UserIdentity.changeset(%UserIdentity{}, %{
+            user_id: user.id, provider: "google", provider_id: existing_id}))
         `, email, password);
-        return;
+        phase = "existing provider authorization navigation";
+        await page.goto(authorize.toString());
       }
       phase = "Frontman account confirmation";
       await page.locator('form[action="/auth/mcp/workos/pending"] button').click();
@@ -226,7 +269,10 @@ describe("WorkOS MCP OAuth", () => {
         user = Accounts.get_user_by_email(System.fetch_env!("E2E_MCP_EMAIL")) || raise "Missing local user"
         {:ok, provider} = WorkOS.UserManagement.get_user_by_external_id(WorkOS.client(), user.id)
         true = provider.external_id == user.id
-        ${ownership === "linked" ? "true = provider.id == user.workos_user_id" : "nil = user.workos_user_id"}
+        case Accounts.WorkOS.list_identities(user) do
+          [] -> :ok
+          [identity] -> true = provider.id == identity.provider_id
+        end
         {1, _} = FrontmanServer.WordPress.Connection.owned(user.id)
           |> Ecto.Query.exclude(:order_by) |> Repo.delete_all()
         IO.write(user.id <> " " <> provider.id)
@@ -335,6 +381,10 @@ describe("WorkOS MCP OAuth", () => {
         async () => { if (server) await new Promise<void>((done) => server!.close(() => done())); },
         async () => { if (userCreated) fixture(`
           alias FrontmanServer.{Accounts, Repo}
+          case Accounts.get_user_by_email("second-" <> System.fetch_env!("E2E_MCP_EMAIL")) do
+            nil -> :ok
+            second -> Repo.delete!(second)
+          end
           Accounts.get_user_by_email(System.fetch_env!("E2E_MCP_EMAIL")) |> Repo.delete!()
         `, email, password); },
       ];
@@ -345,7 +395,7 @@ describe("WorkOS MCP OAuth", () => {
           failure = new Error(`${failure?.message ?? "WorkOS MCP OAuth completed"}; cleanup ${index + 1} failed`);
         }
       }
-      if (failure) throw failure;
     }
+    if (failure) throw failure;
   });
 });

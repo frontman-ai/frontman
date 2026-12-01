@@ -220,10 +220,6 @@ defmodule FrontmanServer.Accounts.UserToken do
     from(t in query, where: t.user_id == ^user_id and t.context == ^context)
   end
 
-  def by_user(query \\ __MODULE__, user_id) do
-    from(t in query, where: t.user_id == ^user_id)
-  end
-
   def by_embedded_client_user(query \\ __MODULE__, user_id) do
     by_user_and_context(query, user_id, @embedded_client_context)
   end

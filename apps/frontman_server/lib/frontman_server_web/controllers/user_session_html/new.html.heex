@@ -53,18 +53,15 @@
           />
           <button type="submit" class={Layouts.connection_button_class()}>Continue with email</button>
         </.form>
-        <div class="flex items-center gap-3 text-xs text-zinc-400">
-          <span class="h-px flex-1 bg-white/10"></span>
-          <span>or</span>
-          <span class="h-px flex-1 bg-white/10"></span>
-        </div>
-        <.form for={%{}} action={~p"/auth/google"} id="google-login-form">
+        <p class="text-center text-xs text-zinc-400">or</p>
+        <.form
+          :for={{provider, label} <- [{"google", "Google"}, {"github", "GitHub"}]}
+          for={%{}}
+          action={~p"/auth/#{provider}"}
+          id={"#{provider}-login-form"}
+        >
           <.embedded_request request={@embedded_request} />
-          <button class={Layouts.connection_secondary_button_class()}>Continue with Google</button>
-        </.form>
-        <.form for={%{}} action={~p"/auth/github"} id="github-login-form">
-          <.embedded_request request={@embedded_request} />
-          <button class={Layouts.connection_secondary_button_class()}>Continue with GitHub</button>
+          <button class={Layouts.connection_secondary_button_class()}>Continue with {label}</button>
         </.form>
       </div>
       <details
