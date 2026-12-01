@@ -583,7 +583,7 @@ defmodule FrontmanServer.AccountsTest do
     end
 
     test "returns user's identities" do
-      user = user_fixture()
+      user = workos_user_fixture()
       identity = identity_fixture(user, provider: "github")
 
       [returned_identity] = Accounts.list_user_identities(user)
@@ -592,7 +592,7 @@ defmodule FrontmanServer.AccountsTest do
     end
 
     test "returns multiple identities" do
-      user = user_fixture()
+      user = workos_user_fixture()
       _github = identity_fixture(user, provider: "github")
       _google = identity_fixture(user, provider: "google")
 
@@ -603,8 +603,8 @@ defmodule FrontmanServer.AccountsTest do
     end
 
     test "does not return other users' identities" do
-      user = user_fixture()
-      other_user = user_fixture()
+      user = workos_user_fixture()
+      other_user = workos_user_fixture()
       _user_identity = identity_fixture(user, provider: "github")
       _other_identity = identity_fixture(other_user, provider: "google")
 

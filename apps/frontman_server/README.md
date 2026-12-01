@@ -17,6 +17,14 @@ Now you can visit [`frontman.local:4000`](https://frontman.local:4000) from your
 
 WorkOS selects the authentication method according to the environment settings and organization policies. The email entered in Frontman is a hint, not proof of identity.
 
+### Upgrading an existing installation
+
+The WorkOS user ID identifies the account. Google, GitHub, and email are sign-in methods, not separate owners. Removing a method does not release its WorkOS user ID for another account.
+
+The migration moves ownership from `user_identities.provider_id` to `users.workos_user_id`. It stops if a subject is blank, a user has several subjects, or several users share a subject. Resolve inconsistent records against WorkOS before retrying; do not select an owner by email alone.
+
+During blue/green deployment, a database trigger maintains `user_identities.provider_id` for the old slot. New code reads ownership only from `users.workos_user_id`. After a user unlinks their last method, only the new release can resolve them by subject alone. Drain old auth traffic before allowing last-method unlink or upstream email changes. Do not roll back to the old binary with owners it cannot resolve. Retire the compatibility column and trigger after the rollback window.
+
 ## Hosted MCP access
 
 Hosted MCP tool listing and calls require a current subscription with status

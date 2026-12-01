@@ -34,10 +34,10 @@ defmodule FrontmanServer.Accounts.WorkOS do
 
   def complete_oauth2(%Scope{} = scope, external_auth_id)
       when is_binary(external_auth_id) do
-    user = Scope.user(scope)
     config = Application.fetch_env!(:frontman_server, :workos_config)
 
-    with :ok <- reconcile_connect_user(user, config),
+    with %User{} = user <- Repo.get(User, Scope.user_id(scope)),
+         :ok <- reconcile_connect_user(user, config),
          {:ok, %{redirect_uri: url}} when is_binary(url) <-
            WorkOS.Connect.complete_oauth2(
              workos_client(),
@@ -51,43 +51,27 @@ defmodule FrontmanServer.Accounts.WorkOS do
     end
   end
 
-  defp reconcile_connect_user(user, config) do
-    case user |> list_identities() |> Enum.map(& &1.provider_id) |> Enum.uniq() do
-      [] ->
-        :ok
+  defp reconcile_connect_user(%User{workos_user_id: nil}, _config), do: :ok
 
-      [provider_id] ->
-        conflicting =
-          UserIdentity |> UserIdentity.for_other_user(provider_id, user.id) |> Repo.exists?()
-
-        if conflicting,
-          do: {:error, :ambiguous_identity},
-          else: reconcile_connect_identity(user.id, provider_id, config)
-
-      _ ->
-        {:error, :ambiguous_identity}
-    end
-  end
-
-  defp reconcile_connect_identity(user_id, provider_id, config) do
+  defp reconcile_connect_user(%User{id: user_id, workos_user_id: subject}, config) do
     opts = [
       timeout: Keyword.fetch!(config, :receive_timeout_ms),
       max_retries: Keyword.fetch!(config, :completion_max_retries)
     ]
 
-    case WorkOS.UserManagement.get_user(workos_client(), provider_id, opts) do
-      {:ok, %WorkOS.User{id: ^provider_id, external_id: ^user_id}} ->
+    case WorkOS.UserManagement.get_user(workos_client(), subject, opts) do
+      {:ok, %WorkOS.User{id: ^subject, external_id: ^user_id}} ->
         :ok
 
-      {:ok, %WorkOS.User{id: ^provider_id, external_id: external_id}}
+      {:ok, %WorkOS.User{id: ^subject, external_id: external_id}}
       when external_id in [nil, ""] ->
         case WorkOS.UserManagement.update_user(
                workos_client(),
-               provider_id,
+               subject,
                %{external_id: user_id},
                opts
              ) do
-          {:ok, %WorkOS.User{id: ^provider_id, external_id: ^user_id}} -> :ok
+          {:ok, %WorkOS.User{id: ^subject, external_id: ^user_id}} -> :ok
           _ -> {:error, :identity_update_failed}
         end
 
@@ -155,8 +139,8 @@ defmodule FrontmanServer.Accounts.WorkOS do
   This function:
   1. Exchanges the code with WorkOS for user profile data
   2. Extracts the provider from the authentication_method in the response
-  3. Checks if an identity already exists for this verified WorkOS user ID → logs in
-  4. Checks if a user exists with matching email → links identity and logs in
+  3. Signs in the local owner of the verified WorkOS subject, regardless of method
+  4. Claims an existing account by verified email when it has no WorkOS subject
   5. Creates a new user + identity → logs in
 
   Returns `{:ok, user}` on success or `{:error, reason}` on failure.
@@ -259,8 +243,7 @@ defmodule FrontmanServer.Accounts.WorkOS do
 
   @doc "Processes a successful server-to-server authentication response. Never pass browser input."
   def sign_in_from_auth_response(body, signup_framework) do
-    with {:ok, auth_response} <- parse_auth_response(body),
-         {:ok, profile} <- extract_profile(auth_response) do
+    with {:ok, profile} <- extract_profile(body) do
       find_or_create_user_from_oauth(profile, signup_framework)
     end
   end
@@ -272,9 +255,8 @@ defmodule FrontmanServer.Accounts.WorkOS do
   """
   def link_provider(%User{} = user, code) when is_binary(code) and code != "" do
     with {:ok, body} <- authenticate_with_code_raw(code),
-         {:ok, auth_response} <- parse_auth_response(body),
          {:ok, %{provider: provider} = profile} when provider in @supported_providers <-
-           extract_profile(auth_response) do
+           extract_profile(body) do
       create_identity(user, profile)
     else
       {:ok, profile} -> {:error, {:invalid_authentication_method, profile.provider}}
@@ -318,18 +300,20 @@ defmodule FrontmanServer.Accounts.WorkOS do
   end
 
   defp extract_profile(%{
-         user: %{email_verified: true} = user,
-         authentication_method: auth_method
+         "user" => %{"email_verified" => true} = user,
+         "authentication_method" => auth_method
        }) do
-    with {:ok, provider} <- workos_to_provider(auth_method) do
+    with {:ok, subject} <- require_non_empty_binary(user["id"], :user_id),
+         {:ok, email} <- require_non_empty_binary(user["email"], :user_email),
+         {:ok, provider} <- workos_to_provider(auth_method) do
       {:ok,
        %{
          provider: provider,
-         provider_id: user[:id],
-         external_id: user[:external_id],
-         provider_email: user[:email],
+         subject: subject,
+         external_id: user["external_id"],
+         provider_email: email,
          provider_name: extract_name(user),
-         provider_avatar_url: user[:profile_picture_url]
+         provider_avatar_url: user["profile_picture_url"]
        }}
     end
   end
@@ -345,9 +329,9 @@ defmodule FrontmanServer.Accounts.WorkOS do
   end
 
   defp extract_name(user) do
-    first_name = user[:first_name]
-    last_name = user[:last_name]
-    email = user[:email]
+    first_name = user["first_name"]
+    last_name = user["last_name"]
+    email = user["email"]
 
     case first_name do
       nil -> extract_name_from_last_name_or_email(last_name, email)
@@ -374,71 +358,61 @@ defmodule FrontmanServer.Accounts.WorkOS do
   end
 
   defp find_or_create_user_from_oauth(profile, signup_framework) do
-    multi =
-      Multi.new()
-      |> Multi.run(:linked_identity, fn _repo, _ -> lock_identity(profile) end)
-      |> Multi.merge(fn %{linked_identity: identity} ->
-        user =
-          case identity do
-            nil ->
-              Repo.get_by(User.locked_for_update(), email: profile.provider_email)
+    user =
+      Repo.get_by(User, workos_user_id: profile.subject) ||
+        Repo.get_by(User, email: profile.provider_email)
 
-            identity ->
-              Repo.get!(User, identity.user_id)
-          end
+    cond do
+      not matches_external_id?(user, profile.external_id) ->
+        {:error, :external_identity_conflict}
 
-        if matches_external_id?(user, profile.external_id),
-          do: build_oauth_multi(identity, user, profile, signup_framework),
-          else: Multi.error(Multi.new(), :user, :external_identity_conflict)
-      end)
+      is_nil(user) ->
+        register_user(profile, signup_framework)
 
-    case Repo.transaction(multi) do
-      {:ok, %{user: user}} -> {:ok, user}
-      {:error, _step, changeset, _changes} -> {:error, changeset}
+      true ->
+        sign_in_user(user, profile)
     end
   end
 
-  defp build_oauth_multi(%UserIdentity{} = identity, user, _profile, _signup_framework) do
-    now = DateTime.utc_now(:second)
+  defp sign_in_user(user, profile) do
+    Repo.transact(fn ->
+      now = DateTime.utc_now(:second)
+      updates = [last_signed_in_at: now, updated_at: now]
 
-    Multi.new()
-    |> Multi.update(:identity, UserIdentity.touch_changeset(identity))
-    |> Multi.update(:user, change(user, last_signed_in_at: now))
+      if user.workos_user_id == profile.subject do
+        UserIdentity.for_user_and_provider(user.id, profile.provider)
+        |> Repo.update_all(set: updates)
+      end
+
+      with {:ok, user, ownership} <-
+             claim_subject(user, profile.subject, profile.provider_email, updates),
+           {:ok, user} <- confirm_for_sign_in(user),
+           {:ok, _} <- record_login_method(ownership, user, profile) do
+        {:ok, user}
+      end
+    end)
   end
 
-  # Never confirm a password that could have been planted before ownership was proved.
-  defp build_oauth_multi(nil, %User{confirmed_at: nil, hashed_password: hash}, _, _)
-       when not is_nil(hash) do
-    Multi.error(Multi.new(), :user, :unconfirmed_password)
+  defp confirm_for_sign_in(%User{confirmed_at: nil, hashed_password: hash}) when not is_nil(hash),
+    do: {:error, :unconfirmed_password}
+
+  defp confirm_for_sign_in(%User{confirmed_at: nil} = user) do
+    Repo.delete_all(UserToken.by_user(user.id))
+    Repo.update(User.confirm_changeset(user))
   end
 
-  defp build_oauth_multi(nil, %User{} = user, profile, _signup_framework) do
-    now = DateTime.utc_now(:second)
+  defp confirm_for_sign_in(user), do: {:ok, user}
 
-    if conflicting_email_identity?(user, profile.provider) do
-      Multi.error(Multi.new(), :identity, :external_identity_conflict)
-    else
-      multi =
-        if user.confirmed_at do
-          Multi.new()
-        else
-          Multi.delete_all(Multi.new(), :expired_tokens, UserToken.by_user(user.id))
-        end
+  defp record_login_method(:claimed, user, profile),
+    do: Repo.insert(build_identity_changeset(user, profile))
 
-      multi
-      |> Multi.insert(:identity, build_identity_changeset(user, profile))
-      |> Multi.update(
-        :user,
-        change(user, last_signed_in_at: now, confirmed_at: user.confirmed_at || now)
-      )
-    end
-  end
+  defp record_login_method(:owned, _user, _profile), do: {:ok, nil}
 
-  defp build_oauth_multi(nil, nil, profile, signup_framework) do
+  defp register_user(profile, signup_framework) do
     Multi.new()
     |> Multi.insert(
       :user,
-      User.oauth_registration_changeset(%User{}, %{
+      User.oauth_registration_changeset(%User{workos_user_id: profile.subject}, %{
         email: profile.provider_email,
         name: profile.provider_name
       })
@@ -458,7 +432,29 @@ defmodule FrontmanServer.Accounts.WorkOS do
     |> Oban.insert(:notify_discord, fn %{user: user} ->
       NotifyDiscordNewUser.new(notify_discord_args(user.id, signup_framework))
     end)
+    |> Repo.transaction()
+    |> registration_result(profile)
   end
+
+  defp registration_result({:ok, %{user: user}}, _profile), do: {:ok, user}
+
+  defp registration_result({:error, :user, changeset, _}, profile) do
+    if Enum.any?(changeset.errors, &ownership_collision?/1) do
+      case Repo.get_by(User, workos_user_id: profile.subject, email: profile.provider_email) do
+        %User{} = owner -> sign_in_user(owner, profile)
+        nil -> {:error, :external_identity_conflict}
+      end
+    else
+      {:error, changeset}
+    end
+  end
+
+  defp registration_result({:error, _, reason, _}, _profile), do: {:error, reason}
+
+  defp ownership_collision?({field, {_message, opts}}) when field in [:workos_user_id, :email],
+    do: opts[:constraint] == :unique or opts[:validation] == :unsafe_unique
+
+  defp ownership_collision?(_error), do: false
 
   defp notify_discord_args(user_id, nil), do: %{user_id: user_id}
   defp notify_discord_args(user_id, framework), do: %{user_id: user_id, framework: framework}
@@ -468,7 +464,6 @@ defmodule FrontmanServer.Accounts.WorkOS do
     |> UserIdentity.changeset(%{
       user_id: user.id,
       provider: profile.provider,
-      provider_id: profile.provider_id,
       provider_email: profile.provider_email,
       provider_name: profile.provider_name,
       provider_avatar_url: profile.provider_avatar_url
@@ -476,40 +471,15 @@ defmodule FrontmanServer.Accounts.WorkOS do
     |> put_change(:last_signed_in_at, DateTime.utc_now(:second))
   end
 
-  defp lock_identity(profile) do
-    # Existing unique indexes include the authentication method. Serialize by subject
-    # instead so that simultaneous first logins via different methods cannot split it.
-    Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-      "workos:" <> profile.provider_id
-    ])
-
-    identities = Repo.all(UserIdentity.for_workos_user(profile.provider_id))
-
-    case Enum.uniq_by(identities, & &1.user_id) do
-      [] -> {:ok, nil}
-      [identity] -> {:ok, Enum.find(identities, identity, &(&1.provider == profile.provider))}
-      _ -> {:error, :ambiguous_identity}
-    end
-  end
-
   defp matches_external_id?(_user, external_id) when external_id in [nil, ""], do: true
   defp matches_external_id?(%User{id: id}, id), do: true
   defp matches_external_id?(_user, _id), do: false
 
-  # Connect needs an unambiguous WorkOS subject. Do not mix a new email identity
-  # with another subject, but preserve existing explicit social-provider linking.
-  defp conflicting_email_identity?(user, "email"),
-    do: Repo.exists?(UserIdentity.for_user(user.id))
-
-  defp conflicting_email_identity?(user, _social_provider),
-    do: Repo.exists?(UserIdentity.for_user_and_provider(user.id, "email"))
-
   defp create_identity(user, profile) do
     Repo.transact(fn ->
-      with {:ok, identity} <- lock_identity(profile),
-           %User{} = user <- Repo.get!(User.locked_for_update(), user.id),
-           true <- matches_external_id?(user, profile.external_id),
-           true <- can_link_identity?(identity, user, profile.provider) do
+      with true <- matches_external_id?(user, profile.external_id),
+           {:ok, user, _} <-
+             claim_subject(user, profile.subject, nil, updated_at: DateTime.utc_now(:second)) do
         Repo.insert(build_identity_changeset(user, profile))
       else
         _ -> {:error, %AuthError{code: "identity_already_linked"}}
@@ -517,17 +487,35 @@ defmodule FrontmanServer.Accounts.WorkOS do
     end)
   end
 
-  defp can_link_identity?(nil, user, provider),
-    do: not conflicting_email_identity?(user, provider)
+  defp claim_subject(%User{workos_user_id: nil, id: id}, subject, email, updates) do
+    query = User.for_workos_update(id, nil, email)
 
-  defp can_link_identity?(
-         %UserIdentity{user_id: id, provider: existing},
-         %User{id: id},
-         provider
-       ),
-       do: existing != provider
+    case Repo.update_all(query, set: [{:workos_user_id, subject} | updates]) do
+      {1, [user]} -> {:ok, user, :claimed}
+      {0, []} -> update_owner(id, subject, updates)
+    end
+  rescue
+    error in Postgrex.Error ->
+      case error.postgres do
+        %{code: :unique_violation, constraint: "users_workos_user_id_index"} ->
+          {:error, :external_identity_conflict}
 
-  defp can_link_identity?(_identity, _user, _provider), do: false
+        _ ->
+          reraise error, __STACKTRACE__
+      end
+  end
+
+  defp claim_subject(%User{workos_user_id: subject, id: id}, subject, _email, updates),
+    do: update_owner(id, subject, updates)
+
+  defp claim_subject(_user, _subject, _email, _updates), do: {:error, :external_identity_conflict}
+
+  defp update_owner(id, subject, updates) do
+    case Repo.update_all(User.for_workos_update(id, subject), set: updates) do
+      {1, [user]} -> {:ok, user, :owned}
+      {0, []} -> {:error, :external_identity_conflict}
+    end
+  end
 
   defp provider_to_workos("github"), do: "GitHubOAuth"
   defp provider_to_workos("google"), do: "GoogleOAuth"
@@ -584,40 +572,11 @@ defmodule FrontmanServer.Accounts.WorkOS do
     end
   end
 
-  defp parse_auth_response(
-         %{"user" => user, "authentication_method" => authentication_method} = body
-       )
-       when is_map(user) do
-    with {:ok, user_id} <- require_non_empty_binary(user["id"], :user_id),
-         {:ok, user_email} <- require_non_empty_binary(user["email"], :user_email),
-         {:ok, auth_method} <-
-           require_non_empty_binary(authentication_method, :authentication_method) do
-      {:ok,
-       %{
-         user: %{
-           id: user_id,
-           external_id: user["external_id"],
-           email: user_email,
-           email_verified: user["email_verified"],
-           first_name: user["first_name"],
-           last_name: user["last_name"],
-           profile_picture_url: user["profile_picture_url"],
-           created_at: user["created_at"],
-           updated_at: user["updated_at"]
-         },
-         access_token: body["access_token"],
-         refresh_token: body["refresh_token"],
-         authentication_method: auth_method
-       }}
-    end
+  defp require_non_empty_binary(value, field) when is_binary(value) do
+    if String.trim(value) == "",
+      do: {:error, {:invalid_auth_response_field, field}},
+      else: {:ok, value}
   end
-
-  defp parse_auth_response(_body) do
-    {:error, {:invalid_auth_response, :missing_profile}}
-  end
-
-  defp require_non_empty_binary("", field), do: {:error, {:invalid_auth_response_field, field}}
-  defp require_non_empty_binary(value, _field) when is_binary(value), do: {:ok, value}
 
   defp require_non_empty_binary(_value, field),
     do: {:error, {:invalid_auth_response_field, field}}

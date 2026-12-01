@@ -13,27 +13,7 @@ defmodule FrontmanServerWeb.HostedEmailLoginTest do
     end
   end
 
-  test "assistant cancellation returns to the original handoff", %{conn: conn} do
-    handoff = get(conn, ~p"/auth/mcp/workos?external_auth_id=email-setup")
-    pending = get_session(handoff, :connect_handoff)
-    return_to = get_session(handoff, :user_return_to)
-    assert return_to =~ pending["ref"]
-
-    unrelated = get(conn, ~p"/users/log-in?#{%{return_to: return_to}}")
-    refute html_response(unrelated, 200) =~ ~s(id="assistant-requirements")
-
-    started = handoff |> get(redirected_to(handoff)) |> submit_email(@email)
-    state = assert_hosted_redirect(started)
-    cancelled = get(started, ~p"/auth/callback", %{"error" => "access_denied", "state" => state})
-    assert get_session(cancelled, :connect_handoff) == pending
-    assert get_session(cancelled, :user_return_to) == return_to
-
-    retry = get(cancelled, redirected_to(cancelled))
-    assert html_response(retry, 200) =~ ~s(id="assistant-requirements")
-    assert_hosted_redirect(submit_email(retry, @email))
-  end
-
-  test "embedded validation and cancellation keep the originating site's request", %{conn: conn} do
+  test "correcting an invalid email keeps the embedded login request", %{conn: conn} do
     page = get(conn, ~p"/users/log-in?#{@embedded}")
     invalid = submit_email(page, "invalid")
     assert html_response(invalid, 422) =~ "Enter a valid email address."

@@ -17,6 +17,7 @@ defmodule FrontmanServer.Accounts.User do
   @foreign_key_type :binary_id
   schema "users" do
     field(:email, :string)
+    field(:workos_user_id, :string)
     field(:name, :string)
     field(:password, :string, virtual: true, redact: true)
     field(:hashed_password, :string, redact: true)
@@ -34,8 +35,19 @@ defmodule FrontmanServer.Accounts.User do
     timestamps(type: :utc_datetime)
   end
 
-  def locked_for_update(query \\ __MODULE__) do
-    from(user in query, lock: "FOR UPDATE")
+  def for_workos_update(id, expected_subject, email \\ nil) do
+    query = from(user in __MODULE__, where: user.id == ^id, select: user)
+
+    query =
+      case expected_subject do
+        nil -> where(query, [user], is_nil(user.workos_user_id))
+        subject -> where(query, [user], user.workos_user_id == ^subject)
+      end
+
+    case email do
+      nil -> query
+      email -> where(query, [user], user.email == ^email)
+    end
   end
 
   def without_first_message(user_id) do
@@ -76,6 +88,8 @@ defmodule FrontmanServer.Accounts.User do
     |> validate_length(:name, min: 1, max: 255)
     |> unsafe_validate_unique(:email, FrontmanServer.Repo)
     |> unique_constraint(:email)
+    |> unique_constraint(:workos_user_id)
+    |> check_constraint(:workos_user_id, name: :users_workos_user_id_not_blank)
     |> put_change(:confirmed_at, now)
     |> put_change(:last_signed_in_at, now)
   end

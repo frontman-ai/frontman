@@ -112,12 +112,17 @@ defmodule FrontmanServer.Test.Fixtures.Accounts do
     )
   end
 
-  def unique_provider_id, do: "provider_#{System.unique_integer([:positive])}"
+  def unique_workos_user_id, do: "user_#{System.unique_integer([:positive])}"
+
+  def workos_user_fixture(workos_user_id \\ unique_workos_user_id()) do
+    user_fixture()
+    |> Ecto.Changeset.change(workos_user_id: workos_user_id)
+    |> FrontmanServer.Repo.update!()
+  end
 
   def valid_identity_attributes(attrs \\ %{}) do
     Enum.into(attrs, %{
       provider: "github",
-      provider_id: unique_provider_id(),
       provider_email: unique_user_email(),
       provider_name: unique_user_name()
     })

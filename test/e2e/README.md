@@ -56,8 +56,8 @@ Fork pull requests without access to the secret fail rather than skip this test.
 Only run credential-bearing workflows on trusted code.
 
 The WorkOS MCP test uses synthetic users in the development environment. A full
-run retains two public clients and three provider users. It also changes the email
-of one synthetic provider user. The test removes its local users and logs public
+run covers a local account, a bound WorkOS account, and a conflicting external ID.
+It retains three public clients and three provider users. The test removes its local users and logs public
 client IDs and provider IDs when available. Early failures can leave unreported
 provider IDs. It does not delete provider accounts or modify provider configuration.
 
