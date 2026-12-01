@@ -19,8 +19,8 @@ defmodule FrontmanServerWeb.OAuthController do
   plug(FrontmanServerWeb.ConnectHandoff)
 
   def request(conn, %{"provider" => provider}) do
-    hint = if provider == "email", do: conn.body_params["email"]
-    authorize(conn, provider, url(~p"/auth/callback"), :oauth_signin_state, hint)
+    provider = if provider == "email", do: {:email, conn.body_params["email"]}, else: provider
+    authorize(conn, provider, url(~p"/auth/callback"), :oauth_signin_state)
   end
 
   def callback(conn, params) do
@@ -133,8 +133,6 @@ defmodule FrontmanServerWeb.OAuthController do
     end
   end
 
-  def link_request(conn, %{"provider" => "email"}), do: send_resp(conn, :not_found, "Not Found")
-
   def link_request(conn, %{"provider" => provider}) do
     authorize(conn, provider, url(~p"/auth/link/callback"), :oauth_state)
   end
@@ -185,10 +183,10 @@ defmodule FrontmanServerWeb.OAuthController do
     end
   end
 
-  defp authorize(conn, provider, redirect_uri, key, hint \\ nil) do
+  defp authorize(conn, provider, redirect_uri, key) do
     state = :crypto.strong_rand_bytes(16) |> Base.url_encode64(padding: false)
 
-    case Accounts.get_oauth_authorization_url(provider, redirect_uri, state, hint) do
+    case Accounts.get_oauth_authorization_url(provider, redirect_uri, state) do
       {:ok, url} ->
         conn
         |> put_session(key, %{

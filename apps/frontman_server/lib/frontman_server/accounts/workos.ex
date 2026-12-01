@@ -6,7 +6,7 @@
 
 defmodule FrontmanServer.Accounts.WorkOS do
   @moduledoc """
-  Handles hosted email and social sign-in via WorkOS.
+  Handles logins via WorkOS.
 
   This module provides functions to:
   - Generate authorization URLs for OAuth providers
@@ -104,9 +104,9 @@ defmodule FrontmanServer.Accounts.WorkOS do
       {:ok, "https://api.workos.com/..."}
 
   """
-  def get_authorization_url(provider, redirect_uri, state \\ nil, login_hint \\ nil)
+  def get_authorization_url(provider, redirect_uri, state \\ nil)
 
-  def get_authorization_url("email", redirect_uri, state, email) when is_binary(email) do
+  def get_authorization_url({:email, email}, redirect_uri, state) when is_binary(email) do
     hint = email |> String.trim() |> String.downcase()
     changeset = User.email_changeset(%User{}, %{email: hint}, validate_unique: false)
 
@@ -120,14 +120,14 @@ defmodule FrontmanServer.Accounts.WorkOS do
     end
   end
 
-  def get_authorization_url("email", _, _, _), do: {:error, :invalid_email}
+  def get_authorization_url({:email, _}, _, _), do: {:error, :invalid_email}
 
-  def get_authorization_url(provider, redirect_uri, state, nil)
+  def get_authorization_url(provider, redirect_uri, state)
       when provider in @supported_providers do
     authorization_url(provider_to_workos(provider), redirect_uri, state, %{})
   end
 
-  def get_authorization_url(_, _, _, _), do: {:error, :unsupported_provider}
+  def get_authorization_url(_, _, _), do: {:error, :unsupported_provider}
 
   defp authorization_url(provider, redirect_uri, state, extra) do
     opts = Map.merge(extra, %{provider: provider, redirect_uri: redirect_uri, state: state})
@@ -276,40 +276,39 @@ defmodule FrontmanServer.Accounts.WorkOS do
   end
 
   defp find_or_create_user_from_oauth(profile, signup_framework) do
-    multi = Multi.merge(Multi.new(), fn _ -> sign_in_multi(profile, signup_framework) end)
-
-    case Repo.transaction(multi) do
-      {:ok, %{user: user}} -> {:ok, user}
-      {:error, _step, changeset, _changes} -> {:error, changeset}
+    with {:ok, identity, user} <- sign_in_account(profile) do
+      case Repo.transaction(build_oauth_multi(identity, user, profile, signup_framework)) do
+        {:ok, %{user: user}} -> {:ok, user}
+        {:error, _step, reason, _changes} -> {:error, reason}
+      end
     end
   end
 
-  defp sign_in_multi(%{provider: "email"} = profile, framework) do
+  defp sign_in_account(%{provider: "email"} = profile) do
     user = Repo.get_by(User, email: profile.provider_email)
-    subjects = Repo.all(UserIdentity.for_subject(profile.provider_id))
+    identities = Repo.all_by(UserIdentity, provider_id: profile.provider_id)
     owner_id = user && user.id
 
     cond do
       profile.external_id not in [nil, "", owner_id] or
-          Enum.any?(subjects, &(&1.user_id != owner_id)) ->
-        Multi.error(Multi.new(), :user, :external_identity_conflict)
+          Enum.any?(identities, &(&1.user_id != owner_id)) ->
+        {:error, :external_identity_conflict}
 
       match?(%User{confirmed_at: nil}, user) ->
-        Multi.error(Multi.new(), :user, :unconfirmed_account)
+        {:error, :unconfirmed_account}
 
       user && Enum.any?(list_identities(user), &(&1.provider_id != profile.provider_id)) ->
-        Multi.error(Multi.new(), :user, :external_identity_conflict)
+        {:error, :external_identity_conflict}
 
       true ->
-        identity = Enum.find(subjects, &(&1.provider == "email")) || List.first(subjects)
-        build_oauth_multi(identity, user, profile, framework)
+        {:ok, Enum.find(identities, List.first(identities), &(&1.provider == "email")), user}
     end
   end
 
-  defp sign_in_multi(profile, framework) do
+  defp sign_in_account(profile) do
     identity = Repo.one(UserIdentity.for_provider_identity(profile.provider, profile.provider_id))
     existing_user = Repo.get_by(User, email: profile.provider_email)
-    build_oauth_multi(identity, existing_user, profile, framework)
+    {:ok, identity, existing_user}
   end
 
   defp build_oauth_multi(%UserIdentity{} = identity, _existing_user, _profile, _signup_framework) do
