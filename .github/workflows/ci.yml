@@ -75,6 +75,7 @@ jobs:
     name: Test frontman-client
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: write
       checks: write
@@ -108,12 +109,14 @@ jobs:
         with:
           filename: libs/frontman-client/coverage/cobertura-coverage.xml
           overall_coverage_fail_threshold: 0
+          artifact_download_workflow_names: CI
           artifact_name: coverage-${{ github.job }}-%name%
 
   test-frontman-core:
     name: Test frontman-core
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: write
       checks: write
@@ -147,12 +150,14 @@ jobs:
         with:
           filename: libs/frontman-core/coverage/cobertura-coverage.xml
           overall_coverage_fail_threshold: 0
+          artifact_download_workflow_names: CI
           artifact_name: coverage-${{ github.job }}-%name%
 
   test-frontman-nextjs:
     name: Test frontman-nextjs
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: write
       checks: write
@@ -189,12 +194,14 @@ jobs:
         with:
           filename: libs/frontman-nextjs/coverage/cobertura-coverage.xml
           overall_coverage_fail_threshold: 0
+          artifact_download_workflow_names: CI
           artifact_name: coverage-${{ github.job }}-%name%
 
   test-react-statestore:
     name: Test react-statestore
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: write
       checks: write
@@ -228,12 +235,14 @@ jobs:
         with:
           filename: libs/react-statestore/coverage/cobertura-coverage.xml
           overall_coverage_fail_threshold: 0
+          artifact_download_workflow_names: CI
           artifact_name: coverage-${{ github.job }}-%name%
 
   test-client:
     name: Test client
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: write
       checks: write
@@ -267,6 +276,7 @@ jobs:
         with:
           filename: libs/client/coverage/cobertura-coverage.xml
           overall_coverage_fail_threshold: 0
+          artifact_download_workflow_names: CI
           artifact_name: coverage-${{ github.job }}-%name%
 
   lint-client:
@@ -590,7 +600,10 @@ jobs:
   test-frontman-server:
     name: Test frontman-server
     runs-on: self-hosted
+    env:
+      MISE_AUTO_INSTALL: "false"
     permissions:
+      actions: read
       contents: read
       pull-requests: write
       checks: write
@@ -627,10 +640,13 @@ jobs:
         uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d
         with:
           install: true
-          cache: true
+          install_args: erlang elixir
+          cache: false
 
       - name: Verify toolchain pins
-        run: make verify-toolchain-pins
+        run: |
+          make verify-toolchain-pins
+          mix --version
 
       - name: Install Hex/Rebar
         run: make setup-elixir-tools
@@ -689,6 +705,7 @@ jobs:
         with:
           filename: apps/frontman_server/cover/cobertura.xml
           overall_coverage_fail_threshold: 0
+          artifact_download_workflow_names: CI
           artifact_name: coverage-${{ github.job }}-%name%
 
       - name: Drop per-run test database
