@@ -32,7 +32,12 @@ jobs:
           sparse-checkout: scripts/ci
 
       - name: Test core CI path decisions
-        run: bash scripts/ci/test-core-checks.sh
+        env:
+          DIFF_BASE: ${{ github.event.before || format('{0}^1', github.sha) }}
+        run: |
+          if ! git diff --quiet "$DIFF_BASE" "$GITHUB_SHA" -- .github/workflows/ci.yml scripts/ci/{core-checks,test-core-checks}.sh; then
+            bash scripts/ci/test-core-checks.sh
+          fi
 
       - name: Compare the PR merge result with its base
         id: paths
