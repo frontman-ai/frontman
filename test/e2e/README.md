@@ -1,22 +1,7 @@
 # Frontman E2E Environment Contract
 
-`make e2e-oauth-start` runs the social redirect checks and passwordless email
-signup tests. The signup tests run Phoenix on port 4003 with an empty database
-and test both an existing WorkOS user and an address unknown to both systems.
-The browser enters a code issued by the WorkOS emulator and resumes WordPress
-setup. The Google and GitHub cases seed only a provider identity in the emulator,
-then click the corresponding button without filling the email field. Provider
-consent and upstream account creation are not exercised by the emulator.
-
-To check a genuinely new **social** sign-up, use the team's staging WorkOS
-credentials and register `https://localhost:4003/auth/callback` in that staging
-environment. Run `E2E_STAGING_SOCIAL_PROVIDER=Google E2E_STAGING_SOCIAL_EMAIL=<address> make e2e-oauth-start`
-(or `GitHub`). Use an existing provider account with an email **not** registered
-with staging WorkOS, and complete consent in the browser that opens. The test
-checks the WorkOS user list before opening the browser and starts with an empty
-Frontman database. A successful run leaves a new user in staging WorkOS; use a
-fresh provider identity for each run. Never use production credentials. Neither
-mode verifies external email delivery or the final return to ChatGPT.
+`make e2e-oauth-start` tests signup through WordPress setup with an empty Frontman database.
+The WorkOS emulator issues codes for fresh email addresses and uses seeded Google/GitHub identities; the tests do not exercise inbox delivery or live social signup.
 
 `test/e2e/global-setup.ts` always boots the Phoenix app with `MIX_ENV=e2e`.
 
