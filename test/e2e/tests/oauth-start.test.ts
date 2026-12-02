@@ -20,7 +20,6 @@ describe("OAuth start E2E", () => {
   it.each([
     { provider: "google", workosProvider: "GoogleOAuth", label: "Continue with Google" },
     { provider: "github", workosProvider: "GitHubOAuth", label: "Continue with GitHub" },
-    { provider: "email", workosProvider: "authkit", label: "Continue with email" },
   ])("redirects $provider sign-in to WorkOS", async ({ provider, workosProvider, label }) => {
     await page.goto(`${PHOENIX_ORIGIN}/users/log-in?framework=nextjs`);
 
@@ -39,7 +38,7 @@ describe("OAuth start E2E", () => {
     const states = new Set<string>();
     for (let attempt = 0; attempt < 2; attempt++) {
       const response = await page.request.post(`${PHOENIX_ORIGIN}/auth/${provider}`, {
-        form: provider === "email" ? { _csrf_token: csrf, email: "signup@example.com" } : { _csrf_token: csrf },
+        form: { _csrf_token: csrf },
         maxRedirects: 0,
       });
       expect(response.status()).toBe(302);
@@ -47,7 +46,7 @@ describe("OAuth start E2E", () => {
       expect(location.origin).toBe("https://api.workos.com");
       expect(location.pathname).toBe("/user_management/authorize");
       expect(location.searchParams.get("provider")).toBe(workosProvider);
-      expect(location.searchParams.get("login_hint")).toBe(provider === "email" ? "signup@example.com" : null);
+      expect(location.searchParams.has("login_hint")).toBe(false);
       expect(location.searchParams.get("redirect_uri")).toBe(`${PHOENIX_ORIGIN}/auth/callback`);
       const state = location.searchParams.get("state");
       expect(state).toMatch(/^[A-Za-z0-9_-]{22}$/);

@@ -18,9 +18,43 @@ defmodule FrontmanServerWeb.OAuthController do
   plug(EmbeddedClientAuth when action == :request)
   plug(FrontmanServerWeb.ConnectHandoff)
 
+  def request(conn, %{"provider" => "email"}) do
+    conn
+    |> delete_session(:oauth_signin_state)
+    |> delete_session(:pending_auth)
+    |> start_magic_auth(conn.body_params["email"])
+  end
+
   def request(conn, %{"provider" => provider}) do
-    method = %{provider: provider, email: conn.body_params["email"]}
-    authorize(conn, method, url(~p"/auth/callback"), :oauth_signin_state)
+    authorize(conn, %{provider: provider}, url(~p"/auth/callback"), :oauth_signin_state)
+  end
+
+  defp start_magic_auth(conn, email) do
+    case Accounts.start_magic_auth(email) do
+      {:ok, challenge} ->
+        pending =
+          Map.merge(challenge, %{
+            "kind" => "magic_auth",
+            "state" => new_state(),
+            "request" => conn.assigns.embedded_request
+          })
+
+        conn |> put_session(:pending_auth, pending) |> redirect(to: ~p"/auth/verify-email")
+
+      {:error, :invalid_email} ->
+        conn
+        |> put_status(422)
+        |> put_flash(:error, "Enter a valid email address.")
+        |> put_view(FrontmanServerWeb.UserSessionHTML)
+        |> render(:new, form: Phoenix.Component.to_form(%{}, as: "user"))
+
+      {:error, _reason} ->
+        conn = put_flash(conn, :error, "Could not send a code. Please try again.")
+
+        if get_session(conn, :pending_auth),
+          do: redirect(conn, to: ~p"/auth/verify-email"),
+          else: redirect(conn, to: login_path(conn))
+    end
   end
 
   def callback(conn, params) do
@@ -72,6 +106,12 @@ defmodule FrontmanServerWeb.OAuthController do
         do: "Sign in was cancelled.",
         else: "Authentication failed. Please try again."
 
+    conn
+    |> put_flash(:error, message)
+    |> redirect(to: login_path(conn))
+  end
+
+  defp login_path(conn) do
     query =
       case conn.assigns[:embedded_request] do
         %{"origin" => origin, "state" => state} ->
@@ -81,9 +121,7 @@ defmodule FrontmanServerWeb.OAuthController do
           []
       end
 
-    conn
-    |> put_flash(:error, message)
-    |> redirect(to: ~p"/users/log-in?#{query}")
+    ~p"/users/log-in?#{query}"
   end
 
   def verify_email_form(conn, _params) do
@@ -97,17 +135,30 @@ defmodule FrontmanServerWeb.OAuthController do
         conn
         |> assign(:embedded_request, pending["request"])
         |> FrontmanServerWeb.ConnectHandoff.call([])
-        |> render(:verify_email, email: pending["email"], state: pending["state"])
+        |> render(:verify_email,
+          email: pending["email"],
+          state: pending["state"],
+          magic_auth: pending["kind"] == "magic_auth"
+        )
     end
   end
 
-  def verify_email(conn, %{"code" => code} = params) do
-    state = params["state"]
+  def verify_email(conn, _params) do
+    state = conn.body_params["state"]
     signup_framework = get_session(conn, :signup_framework)
 
     case get_session(conn, :pending_auth) do
+      %{"state" => ^state, "kind" => "magic_auth"} = pending when is_binary(state) ->
+        conn
+        |> assign(:embedded_request, pending["request"])
+        |> handle_magic_auth(conn.body_params, pending, signup_framework)
+
       %{"state" => ^state, "token" => token, "request" => request} when is_binary(state) ->
-        case Accounts.authenticate_with_email_verification(code, token, signup_framework) do
+        case Accounts.authenticate_with_email_verification(
+               conn.body_params["code"],
+               token,
+               signup_framework
+             ) do
           {:ok, user} ->
             conn
             |> assign(:embedded_request, request)
@@ -126,10 +177,38 @@ defmodule FrontmanServerWeb.OAuthController do
             |> redirect(to: ~p"/auth/verify-email")
         end
 
+      %{"kind" => "magic_auth"} ->
+        conn
+        |> put_flash(:error, "This form is out of date. Use the most recent code.")
+        |> redirect(to: ~p"/auth/verify-email")
+
       _ ->
         conn
         |> put_flash(:error, "No pending verification. Please sign in again.")
         |> redirect(to: ~p"/users/log-in")
+    end
+  end
+
+  defp handle_magic_auth(conn, %{"intent" => "resend"}, pending, _framework) do
+    start_magic_auth(conn, pending["email"])
+  end
+
+  defp handle_magic_auth(conn, %{"intent" => "change_email"}, _pending, _framework) do
+    conn |> delete_session(:pending_auth) |> redirect(to: login_path(conn))
+  end
+
+  defp handle_magic_auth(conn, params, pending, framework) do
+    case Accounts.authenticate_with_magic_auth(pending, params["code"], framework) do
+      {:ok, user} ->
+        conn
+        |> delete_session(:pending_auth)
+        |> put_flash(:info, "Welcome!")
+        |> UserAuth.log_in_user(user, %{"remember_me" => "true"})
+
+      {:error, _reason} ->
+        conn
+        |> put_flash(:error, "Could not verify this code. Try again or request a new code.")
+        |> redirect(to: ~p"/auth/verify-email")
     end
   end
 
@@ -184,7 +263,7 @@ defmodule FrontmanServerWeb.OAuthController do
   end
 
   defp authorize(conn, method, redirect_uri, key) do
-    state = :crypto.strong_rand_bytes(16) |> Base.url_encode64(padding: false)
+    state = new_state()
     request = Map.merge(method, %{redirect_uri: redirect_uri, state: state})
 
     case Accounts.get_oauth_authorization_url(request) do
@@ -198,15 +277,10 @@ defmodule FrontmanServerWeb.OAuthController do
 
       {:error, :unsupported_provider} ->
         send_resp(conn, :not_found, "Not Found")
-
-      {:error, :invalid_email} ->
-        conn
-        |> put_status(422)
-        |> put_flash(:error, "Enter a valid email address.")
-        |> put_view(FrontmanServerWeb.UserSessionHTML)
-        |> render(:new, form: Phoenix.Component.to_form(%{}, as: "user"))
     end
   end
+
+  defp new_state, do: :crypto.strong_rand_bytes(16) |> Base.url_encode64(padding: false)
 
   defp valid_state?(_conn, %{"state" => ""}, _key), do: false
 

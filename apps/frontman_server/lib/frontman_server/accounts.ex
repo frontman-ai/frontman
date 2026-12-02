@@ -407,6 +407,8 @@ defmodule FrontmanServer.Accounts do
   end
 
   defdelegate get_oauth_authorization_url(request), to: WorkOS, as: :get_authorization_url
+  defdelegate start_magic_auth(email), to: WorkOS
+  defdelegate authenticate_with_magic_auth(pending, code, framework), to: WorkOS
 
   def authenticate_with_oauth(code, signup_framework \\ nil) do
     WorkOS.authenticate_with_code(code, signup_framework)

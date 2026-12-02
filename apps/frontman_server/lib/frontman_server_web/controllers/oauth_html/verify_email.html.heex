@@ -38,7 +38,19 @@
         </button>
       </.form>
 
-      <div class="text-center">
+      <.form
+        :if={@magic_auth}
+        for={%{}}
+        action={~p"/auth/verify-email"}
+        method="post"
+        id="magic-auth-options"
+        class="flex justify-between gap-4 text-sm"
+      >
+        <input type="hidden" name="state" value={@state} />
+        <button type="submit" name="intent" value="resend" class="underline">Resend code</button>
+        <button type="submit" name="intent" value="change_email" class="underline">Use a different email</button>
+      </.form>
+      <div :if={!@magic_auth} class="text-center">
         <.link
           href={~p"/users/log-in"}
           class="text-sm text-zinc-400 underline underline-offset-4 transition hover:text-white"

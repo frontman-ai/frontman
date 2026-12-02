@@ -9,7 +9,17 @@ Now you can visit [`frontman.local:4000`](https://frontman.local:4000) from your
 
 ## Hosted MCP access
 
-For work-email signup, enable Magic Auth and allow signups in the WorkOS environment configured for the server’s `/auth/callback`.
+Enable Magic Auth, Google OAuth, GitHub OAuth, and new signups in the WorkOS
+environment used by the server. Email uses WorkOS-issued codes. Google and
+GitHub use the registered `/auth/callback`; neither requires entering an email
+on Frontman's login form.
+
+To check first-time signup on staging, start a new assistant connection for
+each method. Use an address that has no WorkOS or Frontman account (for social
+login, use an existing Google or GitHub account that has never used the app).
+Submit the email code or authorize the provider. The browser should return to
+**Connect your WordPress site** for the pending request, not ask for a separate
+Frontman registration. Local tests do not verify provider consent or inbox delivery.
 
 Hosted MCP tool listing and calls require a current subscription with status
 `active` or an eligible `trialing` subscription. Canceled trials and free agent turns do not grant MCP access.
