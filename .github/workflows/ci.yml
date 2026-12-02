@@ -19,6 +19,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Classify paths for core CI
+    runs-on: ubuntu-latest
+    outputs:
+      core: ${{ steps.paths.outputs.core }}
+      marketing: ${{ steps.paths.outputs.marketing }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          sparse-checkout: scripts/ci
+
+      - name: Test core CI path decisions
+        env:
+          DIFF_BASE: ${{ github.event.before || format('{0}^1', github.sha) }}
+        run: |
+          if ! git diff --quiet "$DIFF_BASE" "$GITHUB_SHA" -- .github/workflows/ci.yml scripts/ci/{core-checks,test-core-checks}.sh; then
+            bash scripts/ci/test-core-checks.sh
+          fi
+
+      - name: Compare the PR merge result with its base
+        id: paths
+        run: bash scripts/ci/core-checks.sh "$GITHUB_EVENT_NAME" "${GITHUB_SHA}^1" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
   source-comments:
     name: Check source comments
     runs-on: ubuntu-latest
@@ -42,8 +66,17 @@ jobs:
 
   build:
     name: Build
+    needs: changes
+    if: &run-core ${{ needs.changes.result != 'success' || (!cancelled() && needs.changes.outputs.core != 'false') }}
     runs-on: ubuntu-latest
     steps:
+      - &require-changes
+        name: Require successful change detection
+        if: always() && needs.changes.result != 'success'
+        run: |
+          echo "::error::Cannot classify changed paths. See the Classify paths for core CI job."
+          exit 1
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -73,6 +106,8 @@ jobs:
 
   test-frontman-client:
     name: Test frontman-client
+    needs: changes
+    if: *run-core
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -80,6 +115,7 @@ jobs:
       pull-requests: write
       checks: write
     steps:
+      - *require-changes
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -114,6 +150,8 @@ jobs:
 
   test-frontman-core:
     name: Test frontman-core
+    needs: changes
+    if: *run-core
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -121,6 +159,7 @@ jobs:
       pull-requests: write
       checks: write
     steps:
+      - *require-changes
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -155,6 +194,8 @@ jobs:
 
   test-frontman-nextjs:
     name: Test frontman-nextjs
+    needs: changes
+    if: *run-core
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -162,6 +203,7 @@ jobs:
       pull-requests: write
       checks: write
     steps:
+      - *require-changes
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -199,6 +241,8 @@ jobs:
 
   test-react-statestore:
     name: Test react-statestore
+    needs: changes
+    if: *run-core
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -206,6 +250,7 @@ jobs:
       pull-requests: write
       checks: write
     steps:
+      - *require-changes
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -240,6 +285,8 @@ jobs:
 
   test-client:
     name: Test client
+    needs: changes
+    if: *run-core
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -247,6 +294,7 @@ jobs:
       pull-requests: write
       checks: write
     steps:
+      - *require-changes
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -444,8 +492,11 @@ jobs:
 
   dead-code:
     name: Dead code analysis
+    needs: changes
+    if: *run-core
     runs-on: ubuntu-latest
     steps:
+      - *require-changes
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -482,8 +533,11 @@ jobs:
 
   check-marketing-links:
     name: Check marketing broken links
+    needs: changes
+    if: ${{ needs.changes.result != 'success' || (!cancelled() && needs.changes.outputs.marketing != 'false') }}
     runs-on: ubuntu-latest
     steps:
+      - *require-changes
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
