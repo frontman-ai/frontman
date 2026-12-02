@@ -1,10 +1,10 @@
 import Config
 
-config :phoenix, :filter_parameters, ["password", "token", "email", "login_hint"]
+config :phoenix, :filter_parameters, ["password", "token", "email", "login_hint", "code"]
 
 config :sentry,
   before_send: {FrontmanServer.Observability.Sentry, :before_send},
-  scrubber: [param_keys: ["email", "login_hint"]]
+  scrubber: [param_keys: ["email", "login_hint", "code"]]
 
 config :frontman_server, :scopes,
   user: [

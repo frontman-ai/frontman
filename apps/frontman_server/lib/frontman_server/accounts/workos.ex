@@ -97,19 +97,52 @@ defmodule FrontmanServer.Accounts.WorkOS do
     end
   end
 
-  @doc "Builds a hosted WorkOS authorization URL for a sign-in or provider link request."
-  def get_authorization_url(%{provider: "email", email: email} = request) do
+  @doc "Requests a WorkOS-delivered sign-in code without creating a local account."
+  def start_magic_auth(email) do
     case apply_action(User.sign_in_email_changeset(email), :validate) do
-      {:ok, user} ->
-        opts = Map.take(request, [:redirect_uri, :state])
-        opts = Map.merge(opts, %{provider: "authkit", login_hint: user.email, max_age: 0})
-        {:ok, WorkOS.UserManagement.get_authorization_url(workos_client(), opts)}
-
-      {:error, _changeset} ->
-        {:error, :invalid_email}
+      {:ok, user} -> create_magic_auth(user.email)
+      {:error, _changeset} -> {:error, :invalid_email}
     end
   end
 
+  defp create_magic_auth(email) do
+    config = Application.fetch_env!(:frontman_server, :workos_config)
+
+    case WorkOS.UserManagement.create_magic_auth(workos_client(), %{email: email},
+           timeout: Keyword.fetch!(config, :receive_timeout_ms),
+           max_retries: 0
+         ) do
+      {:ok, %WorkOS.MagicAuthSendMagicAuthCodeAndReturnResponse{email: ^email, user_id: id}}
+      when is_binary(id) and id != "" ->
+        {:ok, %{"email" => email, "user_id" => id}}
+
+      _ ->
+        {:error, :magic_auth_unavailable}
+    end
+  end
+
+  def authenticate_with_magic_auth(%{"email" => email, "user_id" => user_id}, code, framework)
+      when is_binary(code) and byte_size(code) == 6 do
+    body = %{
+      client_id: workos_client_id(),
+      client_secret: workos_api_key(),
+      grant_type: "urn:workos:oauth:grant-type:magic-auth:code",
+      email: email,
+      code: code
+    }
+
+    case post_authenticate_request(body, "magic auth") do
+      {:ok, "MagicAuth", %{"id" => ^user_id, "email" => ^email, "email_verified" => true} = user} ->
+        sign_in_authenticated_user("MagicAuth", user, framework)
+
+      _ ->
+        {:error, :magic_auth_failed}
+    end
+  end
+
+  def authenticate_with_magic_auth(_pending, _code, _framework), do: {:error, :invalid_code}
+
+  @doc "Builds a hosted WorkOS authorization URL for a sign-in or provider link request."
   def get_authorization_url(%{provider: provider} = request)
       when provider in @supported_providers do
     opts =
@@ -393,6 +426,7 @@ defmodule FrontmanServer.Accounts.WorkOS do
            "#{Keyword.fetch!(config, :api_base)}/user_management/authenticate",
            [
              json: body,
+             redirect: false,
              receive_timeout: Keyword.fetch!(config, :receive_timeout_ms),
              connect_options: [timeout: Keyword.fetch!(config, :connect_timeout_ms)]
            ] ++ Application.get_env(:frontman_server, :workos_req_options, [])
@@ -404,9 +438,12 @@ defmodule FrontmanServer.Accounts.WorkOS do
       {:ok, %Req.Response{status: 200}} ->
         {:error, :invalid_auth_response}
 
-      {:ok, %Req.Response{status: status, body: error_body}} ->
+      {:ok, %Req.Response{status: status, body: error_body}} when is_map(error_body) ->
         Logger.debug("WorkOS #{context} error - status: #{status}")
         {:error, AuthError.from_response(error_body)}
+
+      {:ok, %Req.Response{}} ->
+        {:error, :invalid_auth_response}
 
       {:error, %Req.TransportError{reason: :closed}} when attempt < max_attempts ->
         Logger.warning(
@@ -423,7 +460,7 @@ defmodule FrontmanServer.Accounts.WorkOS do
         {:error, reason}
 
       {:error, reason} ->
-        Logger.error("WorkOS #{context} request failed: #{inspect(reason)}")
+        Logger.error("WorkOS #{context} request failed")
         {:error, reason}
     end
   end
