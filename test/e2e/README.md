@@ -1,5 +1,11 @@
 # Frontman E2E Environment Contract
 
+`make e2e-verified-email` runs the assistant signup browser test against local
+PostgreSQL and the pinned WorkOS emulator. It needs the normal E2E TLS setup,
+but no WorkOS credentials, OpenAI token, or mailbox. It exercises password
+sign-in with an email verification code and stops at WordPress setup. It does
+not exercise hosted passwordless Magic Auth or external email delivery.
+
 `test/e2e/global-setup.ts` always boots the Phoenix app with `MIX_ENV=e2e`.
 
 ## Server environment

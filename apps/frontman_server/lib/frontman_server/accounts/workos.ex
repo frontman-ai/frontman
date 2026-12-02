@@ -28,8 +28,10 @@ defmodule FrontmanServer.Accounts.WorkOS do
 
   import Ecto.Changeset
 
-  @supported_providers Application.compile_env!(:frontman_server, :workos_config)
-                       |> Keyword.fetch!(:supported_providers)
+  @supported_providers Application.compile_env!(:frontman_server, [
+                         :workos_config,
+                         :supported_providers
+                       ])
 
   def complete_oauth2(%Scope{} = scope, external_auth_id)
       when is_binary(external_auth_id) do
