@@ -4,10 +4,10 @@ defmodule FrontmanServerWeb.UserRegistrationControllerTest do
   import FrontmanServer.Test.Fixtures.Accounts
 
   describe "GET /users/register" do
-    test "redirects to login page (registration disabled)", %{conn: conn} do
+    test "renders the shared sign-in and sign-up page", %{conn: conn} do
       conn = get(conn, ~p"/users/register")
       response = html_response(conn, 200)
-      assert response =~ "Sign in to Frontman"
+      assert response =~ "Sign in or sign up for Frontman"
       assert response =~ "Continue with GitHub"
       assert response =~ "Continue with Google"
     end

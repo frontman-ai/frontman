@@ -6,7 +6,7 @@
 
 defmodule FrontmanServer.Accounts.WorkOS do
   @moduledoc """
-  Handles OAuth authentication via WorkOS for social logins (GitHub, Google).
+  Handles logins via WorkOS.
 
   This module provides functions to:
   - Generate authorization URLs for OAuth providers
@@ -28,8 +28,10 @@ defmodule FrontmanServer.Accounts.WorkOS do
 
   import Ecto.Changeset
 
-  @supported_providers Application.compile_env!(:frontman_server, :workos_config)
-                       |> Keyword.fetch!(:supported_providers)
+  @supported_providers Application.compile_env!(:frontman_server, [
+                         :workos_config,
+                         :supported_providers
+                       ])
 
   def complete_oauth2(%Scope{} = scope, external_auth_id)
       when is_binary(external_auth_id) do
@@ -95,74 +97,55 @@ defmodule FrontmanServer.Accounts.WorkOS do
     end
   end
 
-  @doc """
-  Generates a WorkOS authorization URL for the given provider.
+  @doc "Builds a hosted WorkOS authorization URL for a sign-in or provider link request."
+  def get_authorization_url(%{provider: "email", email: email} = request) do
+    case apply_action(User.sign_in_email_changeset(email), :validate) do
+      {:ok, user} ->
+        opts = Map.take(request, [:redirect_uri, :state])
+        opts = Map.merge(opts, %{provider: "authkit", login_hint: user.email, max_age: 0})
+        {:ok, WorkOS.UserManagement.get_authorization_url(workos_client(), opts)}
 
-  ## Examples
+      {:error, _changeset} ->
+        {:error, :invalid_email}
+    end
+  end
 
-      iex> get_authorization_url("github", "http://localhost:4000/auth/github/callback")
-      {:ok, "https://api.workos.com/..."}
-
-  """
-  def get_authorization_url(provider, redirect_uri, state \\ nil)
-
-  def get_authorization_url(provider, redirect_uri, state)
+  def get_authorization_url(%{provider: provider} = request)
       when provider in @supported_providers do
     opts =
-      %{
-        provider: provider_to_workos(provider),
-        redirect_uri: redirect_uri,
-        state: state
-      }
-      |> Map.reject(fn {_k, v} -> is_nil(v) end)
+      request
+      |> Map.take([:redirect_uri, :state])
+      |> Map.put(:provider, provider_to_workos(provider))
 
     {:ok, WorkOS.UserManagement.get_authorization_url(workos_client(), opts)}
   end
 
-  def get_authorization_url(_provider, _redirect_uri, _state) do
-    {:error, :unsupported_provider}
-  end
+  def get_authorization_url(_request), do: {:error, :unsupported_provider}
 
   @doc """
   Authenticates a user with an OAuth authorization code.
 
-  This function:
-  1. Exchanges the code with WorkOS for user profile data
-  2. Extracts the provider from the authentication_method in the response
-  3. Checks if an identity already exists for this provider+provider_id → logs in
-  4. Checks if a user exists with matching email → links identity and logs in
-  5. Creates a new user + identity → logs in
-
-  Returns `{:ok, user}` on success or `{:error, reason}` on failure.
+  Hosted email sign-in requires a verified address and rejects conflicting local
+  subject or account matches. Social sign-in resolves the provider identity first.
 
   Note: We use a raw HTTP call instead of the SDK to capture the full error
   response, including `pending_authentication_token` for email verification.
   """
   def authenticate_with_code(code, signup_framework \\ nil)
 
-  def authenticate_with_code(code, nil) when is_binary(code) and code != "" do
-    authenticate_with_code_internal(code, nil)
-  end
-
   def authenticate_with_code(code, signup_framework)
-      when is_binary(code) and code != "" and is_binary(signup_framework) do
-    authenticate_with_code_internal(code, signup_framework)
+      when is_binary(code) and code != "" and
+             (is_nil(signup_framework) or is_binary(signup_framework)) do
+    with {:ok, method, claims} <- exchange_code(code) do
+      sign_in_authenticated_user(method, claims, signup_framework)
+    end
   end
 
-  def authenticate_with_code("", _signup_framework), do: {:error, {:invalid_argument, :code}}
-
-  def authenticate_with_code(code, _signup_framework) when not is_binary(code),
+  def authenticate_with_code(code, _signup_framework) when not is_binary(code) or code == "",
     do: {:error, {:invalid_argument, :code}}
 
   def authenticate_with_code(_code, _signup_framework),
     do: {:error, {:invalid_argument, :signup_framework}}
-
-  defp authenticate_with_code_internal(code, signup_framework) do
-    with {:ok, auth_response} <- authenticate_with_code_raw(code),
-         {:ok, profile} <- extract_profile(auth_response) do
-      find_or_create_user_from_oauth(profile, signup_framework)
-    end
-  end
 
   @doc """
   Completes authentication after email verification.
@@ -177,20 +160,21 @@ defmodule FrontmanServer.Accounts.WorkOS do
         signup_framework \\ nil
       )
 
-  def authenticate_with_email_verification(code, pending_authentication_token, nil)
-      when is_binary(code) and code != "" and is_binary(pending_authentication_token) and
-             pending_authentication_token != "" do
-    authenticate_with_email_verification_internal(code, pending_authentication_token, nil)
-  end
-
   def authenticate_with_email_verification(code, pending_authentication_token, signup_framework)
       when is_binary(code) and code != "" and is_binary(pending_authentication_token) and
-             pending_authentication_token != "" and is_binary(signup_framework) do
-    authenticate_with_email_verification_internal(
-      code,
-      pending_authentication_token,
-      signup_framework
-    )
+             pending_authentication_token != "" and
+             (is_nil(signup_framework) or is_binary(signup_framework)) do
+    body = %{
+      client_id: workos_client_id(),
+      client_secret: workos_api_key(),
+      grant_type: "urn:workos:oauth:grant-type:email-verification:code",
+      code: code,
+      pending_authentication_token: pending_authentication_token
+    }
+
+    with {:ok, method, claims} <- post_authenticate_request(body, "email verify") do
+      sign_in_authenticated_user(method, claims, signup_framework)
+    end
   end
 
   def authenticate_with_email_verification("", _pending_authentication_token, _signup_framework),
@@ -207,32 +191,8 @@ defmodule FrontmanServer.Accounts.WorkOS do
       when not is_binary(pending_authentication_token),
       do: {:error, {:invalid_argument, :pending_authentication_token}}
 
-  def authenticate_with_email_verification(
-        _code,
-        _pending_authentication_token,
-        _signup_framework
-      ),
-      do: {:error, {:invalid_argument, :signup_framework}}
-
-  defp authenticate_with_email_verification_internal(
-         code,
-         pending_authentication_token,
-         signup_framework
-       ) do
-    body = %{
-      client_id: workos_client_id(),
-      client_secret: workos_api_key(),
-      grant_type: "urn:workos:oauth:grant-type:email-verification:code",
-      code: code,
-      pending_authentication_token: pending_authentication_token
-    }
-
-    with {:ok, response_body} <- post_authenticate_request(body, "email verify"),
-         {:ok, auth_response} <- parse_auth_response(response_body),
-         {:ok, profile} <- extract_profile(auth_response) do
-      find_or_create_user_from_oauth(profile, signup_framework)
-    end
-  end
+  def authenticate_with_email_verification(_code, _token, _framework),
+    do: {:error, {:invalid_argument, :signup_framework}}
 
   @doc """
   Links an OAuth provider to an existing user account.
@@ -240,13 +200,16 @@ defmodule FrontmanServer.Accounts.WorkOS do
   Returns `{:ok, identity}` on success or `{:error, changeset}` on failure.
   """
   def link_provider(%User{} = user, code) when is_binary(code) and code != "" do
-    with {:ok, auth_response} <- authenticate_with_code_raw(code),
-         {:ok, profile} <- extract_profile(auth_response) do
-      create_identity(user, profile)
+    with {:ok, method, claims} <- exchange_code(code),
+         {:ok, %{provider: provider} = profile} when provider in @supported_providers <-
+           parse_profile(method, claims) do
+      Repo.insert(build_identity_changeset(user, profile))
+    else
+      {:ok, _profile} -> {:error, :unsupported_provider}
+      error -> error
     end
   end
 
-  def link_provider(%User{}, ""), do: {:error, {:invalid_argument, :code}}
   def link_provider(%User{}, _code), do: {:error, {:invalid_argument, :code}}
 
   @doc """
@@ -281,64 +244,74 @@ defmodule FrontmanServer.Accounts.WorkOS do
     |> Repo.one()
   end
 
-  defp extract_profile(%{user: user, authentication_method: auth_method}) do
-    with {:ok, provider} <- workos_to_provider(auth_method) do
-      {:ok,
-       %{
-         provider: provider,
-         provider_id: user[:id],
-         provider_email: user[:email],
-         provider_name: extract_name(user),
-         provider_avatar_url: user[:profile_picture_url]
-       }}
-    end
-  end
+  defp workos_to_provider("GitHubOAuth", _), do: {:ok, "github"}
+  defp workos_to_provider("GoogleOAuth", _), do: {:ok, "google"}
 
-  defp workos_to_provider("GitHubOAuth"), do: {:ok, "github"}
-  defp workos_to_provider("GoogleOAuth"), do: {:ok, "google"}
+  defp workos_to_provider(method, true) when method in ["MagicAuth", "Password"],
+    do: {:ok, "email"}
 
-  defp workos_to_provider(authentication_method) do
+  defp workos_to_provider(method, _) when method in ["MagicAuth", "Password"],
+    do: {:error, {:invalid_auth_response_field, :email_verified}}
+
+  defp workos_to_provider(authentication_method, _) do
     {:error, {:invalid_authentication_method, authentication_method}}
   end
 
   defp extract_name(user) do
-    first_name = user[:first_name]
-    last_name = user[:last_name]
-    email = user[:email]
-
-    case first_name do
-      nil -> extract_name_from_last_name_or_email(last_name, email)
-      "" -> extract_name_from_last_name_or_email(last_name, email)
-      value -> extract_name_with_last_name(value, last_name)
+    case Enum.reject([user["first_name"], user["last_name"]], &(&1 in [nil, ""])) do
+      [] -> String.split(user["email"], "@", parts: 2) |> hd()
+      parts -> Enum.join(parts, " ")
     end
   end
 
-  defp extract_name_with_last_name(first_name, nil), do: first_name
-  defp extract_name_with_last_name(first_name, ""), do: first_name
-  defp extract_name_with_last_name(first_name, last_name), do: "#{first_name} #{last_name}"
-
-  defp extract_name_from_last_name_or_email(nil, email), do: extract_name_from_email(email)
-  defp extract_name_from_last_name_or_email("", email), do: extract_name_from_email(email)
-  defp extract_name_from_last_name_or_email(last_name, _email), do: last_name
-
-  defp extract_name_from_email(nil), do: "Unknown"
-  defp extract_name_from_email(""), do: "Unknown"
-
-  defp extract_name_from_email(email) do
-    email
-    |> String.split("@")
-    |> List.first()
+  @doc "Resolves identity data from a successful server-side WorkOS exchange, never from browser parameters."
+  def sign_in_authenticated_user(method, claims, signup_framework) do
+    with {:ok, profile} <- parse_profile(method, claims),
+         {:ok, identity, user} <- sign_in_account(profile) do
+      case Repo.transaction(build_oauth_multi(identity, user, profile, signup_framework)) do
+        {:ok, %{user: user}} -> {:ok, user}
+        {:error, _step, reason, _changes} -> {:error, reason}
+      end
+    end
   end
 
-  defp find_or_create_user_from_oauth(profile, signup_framework) do
-    identity = get_identity_by_provider_id(profile.provider, profile.provider_id)
-    existing_user = get_user_by_email(profile.provider_email)
+  defp sign_in_account(%{provider: "email"} = profile) do
+    identities = Repo.all_by(UserIdentity, provider_id: profile.provider_id)
+    identity = Enum.find(identities, List.first(identities), &(&1.provider == "email"))
+    email_match = Repo.get_by(User, email: profile.provider_email)
 
-    multi = build_oauth_multi(identity, existing_user, profile, signup_framework)
+    with {:ok, user} <- email_owner(identity, email_match) do
+      verified_email_account(profile, user, identity, identities)
+    end
+  end
 
-    case Repo.transaction(multi) do
-      {:ok, %{user: user}} -> {:ok, user}
-      {:error, _step, changeset, _changes} -> {:error, changeset}
+  defp sign_in_account(profile) do
+    identity = Repo.one(UserIdentity.for_provider_identity(profile.provider, profile.provider_id))
+    existing_user = Repo.get_by(User, email: profile.provider_email)
+    {:ok, identity, existing_user}
+  end
+
+  defp email_owner(nil, email_match), do: {:ok, email_match}
+  defp email_owner(identity, nil), do: {:ok, Repo.get!(User, identity.user_id)}
+  defp email_owner(%{user_id: id}, %User{id: id} = user), do: {:ok, user}
+  defp email_owner(_, _), do: {:error, :external_identity_conflict}
+
+  defp verified_email_account(profile, user, identity, identities) do
+    owner_id = user && user.id
+
+    cond do
+      profile.external_id not in [nil, "", owner_id] or
+          Enum.any?(identities, &(&1.user_id != owner_id)) ->
+        {:error, :external_identity_conflict}
+
+      match?(%User{confirmed_at: nil}, user) ->
+        {:error, :unconfirmed_account}
+
+      user && Enum.any?(list_identities(user), &(&1.provider_id != profile.provider_id)) ->
+        {:error, :external_identity_conflict}
+
+      true ->
+        {:ok, identity, user}
     end
   end
 
@@ -391,39 +364,15 @@ defmodule FrontmanServer.Accounts.WorkOS do
   defp notify_discord_args(user_id, framework), do: %{user_id: user_id, framework: framework}
 
   defp build_identity_changeset(user, profile) do
-    %UserIdentity{}
-    |> UserIdentity.changeset(%{
-      user_id: user.id,
-      provider: profile.provider,
-      provider_id: profile.provider_id,
-      provider_email: profile.provider_email,
-      provider_name: profile.provider_name,
-      provider_avatar_url: profile.provider_avatar_url
-    })
+    %UserIdentity{user_id: user.id}
+    |> UserIdentity.changeset(profile)
     |> put_change(:last_signed_in_at, DateTime.utc_now(:second))
-  end
-
-  defp get_identity_by_provider_id(provider, provider_id) do
-    UserIdentity
-    |> UserIdentity.for_provider_identity(provider, provider_id)
-    |> Repo.one()
-  end
-
-  defp get_user_by_email(email) when email in [nil, ""], do: nil
-
-  defp get_user_by_email(email) when is_binary(email) do
-    Repo.get_by(User, email: email)
-  end
-
-  defp create_identity(user, profile) do
-    build_identity_changeset(user, profile)
-    |> Repo.insert()
   end
 
   defp provider_to_workos("github"), do: "GitHubOAuth"
   defp provider_to_workos("google"), do: "GoogleOAuth"
 
-  defp authenticate_with_code_raw(code) do
+  defp exchange_code(code) do
     body = %{
       client_id: workos_client_id(),
       client_secret: workos_api_key(),
@@ -431,9 +380,7 @@ defmodule FrontmanServer.Accounts.WorkOS do
       code: code
     }
 
-    with {:ok, response_body} <- post_authenticate_request(body, "auth") do
-      parse_auth_response(response_body)
-    end
+    post_authenticate_request(body, "auth")
   end
 
   defp post_authenticate_request(body, context, attempt \\ 1) do
@@ -450,11 +397,15 @@ defmodule FrontmanServer.Accounts.WorkOS do
              connect_options: [timeout: Keyword.fetch!(config, :connect_timeout_ms)]
            ] ++ Application.get_env(:frontman_server, :workos_req_options, [])
          ) do
-      {:ok, %Req.Response{status: 200, body: response_body}} ->
-        {:ok, response_body}
+      {:ok,
+       %Req.Response{status: 200, body: %{"authentication_method" => method, "user" => user}}} ->
+        {:ok, method, user}
+
+      {:ok, %Req.Response{status: 200}} ->
+        {:error, :invalid_auth_response}
 
       {:ok, %Req.Response{status: status, body: error_body}} ->
-        Logger.debug("WorkOS #{context} error - status: #{status}, body: #{inspect(error_body)}")
+        Logger.debug("WorkOS #{context} error - status: #{status}")
         {:error, AuthError.from_response(error_body)}
 
       {:error, %Req.TransportError{reason: :closed}} when attempt < max_attempts ->
@@ -477,36 +428,25 @@ defmodule FrontmanServer.Accounts.WorkOS do
     end
   end
 
-  defp parse_auth_response(
-         %{"user" => user, "authentication_method" => authentication_method} = body
-       )
-       when is_map(user) do
+  defp parse_profile(authentication_method, user) when is_map(user) do
     with {:ok, user_id} <- require_non_empty_binary(user["id"], :user_id),
          {:ok, user_email} <- require_non_empty_binary(user["email"], :user_email),
          {:ok, auth_method} <-
-           require_non_empty_binary(authentication_method, :authentication_method) do
+           require_non_empty_binary(authentication_method, :authentication_method),
+         {:ok, provider} <- workos_to_provider(auth_method, user["email_verified"]) do
       {:ok,
        %{
-         user: %{
-           id: user_id,
-           email: user_email,
-           email_verified: user["email_verified"],
-           first_name: user["first_name"],
-           last_name: user["last_name"],
-           profile_picture_url: user["profile_picture_url"],
-           created_at: user["created_at"],
-           updated_at: user["updated_at"]
-         },
-         access_token: body["access_token"],
-         refresh_token: body["refresh_token"],
-         authentication_method: auth_method
+         provider: provider,
+         provider_id: user_id,
+         provider_email: user_email,
+         provider_name: extract_name(user),
+         provider_avatar_url: user["profile_picture_url"],
+         external_id: user["external_id"]
        }}
     end
   end
 
-  defp parse_auth_response(body) do
-    {:error, {:invalid_auth_response, body}}
-  end
+  defp parse_profile(_, _), do: {:error, :invalid_auth_response}
 
   defp require_non_empty_binary("", field), do: {:error, {:invalid_auth_response_field, field}}
   defp require_non_empty_binary(value, _field) when is_binary(value), do: {:ok, value}

@@ -1,11 +1,18 @@
 <Layouts.app flash={@flash} current_scope={@current_scope} focused>
-  <Layouts.connection title="Sign in to Frontman" assistant={@assistant_connection}>
+  <Layouts.connection
+    title="Turn your next customer conversation into a better sales page"
+    assistant={@assistant_connection}
+  >
     <:intro>
-      <%= if @embedded_request do %>
-        Continue to connect <strong class="break-all">{@embedded_request["origin"]}</strong>
-        to your account.
-      <% else %>
-        Sign in or create an account to connect your site.
+      <%= cond do %>
+        <% @assistant_connection -> %>
+          If buyers keep asking what’s included, ask your assistant to add the answer beside your pricing.
+          Frontman makes the edit on your WordPress site, so visitors can decide whether the plan fits without waiting for a reply.
+        <% @embedded_request -> %>
+          Continue to connect <strong class="break-all">{@embedded_request["origin"]}</strong>
+          to your account.
+        <% true -> %>
+          Sign in or create an account to connect your site.
       <% end %>
     </:intro>
     <div class="space-y-4">
@@ -25,13 +32,32 @@
         >Continue as {@current_scope.user.email}</button>
       </.form>
       <div :if={!@current_scope || !@embedded_request} class="space-y-3">
-        <.form for={%{}} action={~p"/auth/google"} id="google-login-form">
+        <p class="font-medium">
+          Sign in or sign up for Frontman
+        </p>
+        <.form for={@form} action={~p"/auth/email"} method="post" id="email-login-form">
           <.embedded_request request={@embedded_request} />
-          <button class={Layouts.connection_button_class()}>Continue with Google</button>
+          <.input
+            field={@form[:email]}
+            name="email"
+            id="login-email"
+            type="email"
+            label="Email address"
+            autocomplete="email"
+            required
+            class={Layouts.connection_input_class()}
+          />
+          <button type="submit" class={Layouts.connection_button_class()}>Continue with email</button>
         </.form>
-        <.form for={%{}} action={~p"/auth/github"} id="github-login-form">
+        <p class="text-center text-xs text-zinc-400">or</p>
+        <.form
+          :for={{provider, label} <- [{"google", "Google"}, {"github", "GitHub"}]}
+          for={%{}}
+          action={~p"/auth/#{provider}"}
+          id={"#{provider}-login-form"}
+        >
           <.embedded_request request={@embedded_request} />
-          <button class={Layouts.connection_secondary_button_class()}>Continue with GitHub</button>
+          <button class={Layouts.connection_secondary_button_class()}>Continue with {label}</button>
         </.form>
       </div>
       <details

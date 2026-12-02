@@ -59,6 +59,11 @@ if config_env() == :e2e do
   config :workos, WorkOS.Client,
     api_key: env!("WORKOS_API_KEY", :string?, nil),
     client_id: env!("WORKOS_CLIENT_ID", :string?, nil)
+
+  if emulator_url = System.get_env("E2E_WORKOS_BASE_URL") do
+    config :frontman_server, :workos_config, api_base: emulator_url
+    config :frontman_server, FrontmanServerWeb.Endpoint, url: [port: 4003], https: [port: 4003]
+  end
 end
 
 if config_env() not in [:test, :e2e] do

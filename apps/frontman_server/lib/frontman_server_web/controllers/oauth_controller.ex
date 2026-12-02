@@ -19,7 +19,8 @@ defmodule FrontmanServerWeb.OAuthController do
   plug(FrontmanServerWeb.ConnectHandoff)
 
   def request(conn, %{"provider" => provider}) do
-    authorize(conn, provider, url(~p"/auth/callback"), :oauth_signin_state)
+    method = %{provider: provider, email: conn.body_params["email"]}
+    authorize(conn, method, url(~p"/auth/callback"), :oauth_signin_state)
   end
 
   def callback(conn, params) do
@@ -59,8 +60,8 @@ defmodule FrontmanServerWeb.OAuthController do
         })
         |> redirect(to: ~p"/auth/verify-email")
 
-      {:error, reason} ->
-        Logger.debug("OAuth error: #{inspect(reason)}")
+      {:error, _reason} ->
+        Logger.debug("OAuth authentication failed")
         complete_sign_in(conn, %{})
     end
   end
@@ -133,7 +134,7 @@ defmodule FrontmanServerWeb.OAuthController do
   end
 
   def link_request(conn, %{"provider" => provider}) do
-    authorize(conn, provider, url(~p"/auth/link/callback"), :oauth_state)
+    authorize(conn, %{provider: provider}, url(~p"/auth/link/callback"), :oauth_state)
   end
 
   def link_callback(conn, params) do
@@ -151,16 +152,7 @@ defmodule FrontmanServerWeb.OAuthController do
         |> put_flash(:info, "#{provider_display_name(identity.provider)} connected successfully.")
         |> redirect(to: ~p"/users/settings")
 
-      {:error, %error{}} when error in [AuthError, Req.TransportError, Ecto.Changeset] ->
-        complete_link(conn, %{})
-
-      {:error, {tag, _detail}}
-      when tag in [
-             :invalid_argument,
-             :invalid_auth_response,
-             :invalid_auth_response_field,
-             :invalid_authentication_method
-           ] ->
+      {:error, _reason} ->
         complete_link(conn, %{})
     end
   end
@@ -191,10 +183,11 @@ defmodule FrontmanServerWeb.OAuthController do
     end
   end
 
-  defp authorize(conn, provider, redirect_uri, key) do
+  defp authorize(conn, method, redirect_uri, key) do
     state = :crypto.strong_rand_bytes(16) |> Base.url_encode64(padding: false)
+    request = Map.merge(method, %{redirect_uri: redirect_uri, state: state})
 
-    case Accounts.get_oauth_authorization_url(provider, redirect_uri, state) do
+    case Accounts.get_oauth_authorization_url(request) do
       {:ok, url} ->
         conn
         |> put_session(key, %{
@@ -205,6 +198,13 @@ defmodule FrontmanServerWeb.OAuthController do
 
       {:error, :unsupported_provider} ->
         send_resp(conn, :not_found, "Not Found")
+
+      {:error, :invalid_email} ->
+        conn
+        |> put_status(422)
+        |> put_flash(:error, "Enter a valid email address.")
+        |> put_view(FrontmanServerWeb.UserSessionHTML)
+        |> render(:new, form: Phoenix.Component.to_form(%{}, as: "user"))
     end
   end
 

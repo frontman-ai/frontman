@@ -406,9 +406,7 @@ defmodule FrontmanServer.Accounts do
     end)
   end
 
-  defdelegate get_oauth_authorization_url(provider, redirect_uri, state \\ nil),
-    to: WorkOS,
-    as: :get_authorization_url
+  defdelegate get_oauth_authorization_url(request), to: WorkOS, as: :get_authorization_url
 
   def authenticate_with_oauth(code, signup_framework \\ nil) do
     WorkOS.authenticate_with_code(code, signup_framework)

@@ -355,7 +355,7 @@ e2e-vue-vite:
 
 e2e-oauth-start:
 	@printf "$(YELLOW)Running OAuth start smoke e2e test...$(RESET)\n"
-	$(call run_e2e,tests/oauth-start.test.ts)
+	$(call run_e2e,tests/oauth-start)
 
 
 

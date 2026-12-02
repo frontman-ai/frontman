@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Sign in or create a Frontman account with a verified work email to continue connecting your WordPress site. Google and GitHub remain available.
 - Track MCP setup blockers, connection attempts, and authenticated tool outcomes in Heap without tool contents. Use bounded, best-effort delivery without database jobs. Initialization-only visibility remains deferred.
 - Simplify onboarding into compact, focused cards. Offer Google and GitHub on the sign-in page and keep assistant connections out of the editor's Settings interface.
 - Unify assistant onboarding around WordPress site connection, conditional trial or plan checkout, and return to the original assistant. Preserve assistant intent through WordPress login and skip editor provider setup for assistant arrivals.

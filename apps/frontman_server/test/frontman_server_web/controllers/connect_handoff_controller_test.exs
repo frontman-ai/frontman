@@ -56,12 +56,22 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
     pending = get_session(conn, :connect_handoff)
     conn = conn |> recycle() |> get("/users/log-in")
     page = html_response(conn, 200)
-    assert page =~ "Sign in to Frontman"
+    assert page =~ "Turn your next customer conversation into a better sales page"
+    assert page =~ "Continue with email"
     assert page =~ "no separate AI-provider API key"
     assert page =~ "active Frontman plan or eligible trial"
     assert page =~ "Continue with Google"
     assert page =~ "Continue with GitHub"
     refute page =~ "private-request"
+    started = post(conn, ~p"/auth/email", email: "  Signup@Example.COM  ")
+    state = get_session(started, :oauth_signin_state)["state"]
+    assert is_binary(state) and state != ""
+
+    location = URI.parse(redirected_to(started))
+    assert location.host == "api.workos.com" and location.path == "/user_management/authorize"
+    expected = %{"provider" => "authkit", "login_hint" => "signup@example.com", "state" => state}
+    assert Map.take(URI.decode_query(location.query), Map.keys(expected)) == expected
+    assert get_session(started, :connect_handoff) == pending
     expired = Map.put(pending, "started_at", System.system_time(:second) - 901)
 
     conn =

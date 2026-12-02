@@ -6,17 +6,14 @@
 
 defmodule FrontmanServer.Accounts.UserIdentity do
   @moduledoc """
-  Schema for OAuth provider identities linked to user accounts.
-
-  Supports multiple OAuth providers (GitHub, Google) per user, enabling
-  social login while maintaining the existing email/password authentication.
+  WorkOS identities linked to user accounts.
   """
 
   use Ecto.Schema
   import Ecto.Changeset
   import Ecto.Query
 
-  @providers ~w(github google)
+  @providers ~w(github google email)
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id

@@ -291,7 +291,7 @@ jobs:
           if [ "$SUITE" = "all" ] || [ -z "$SUITE" ]; then
             echo "cmd=make e2e" >> "$GITHUB_OUTPUT"
           else
-            echo "cmd=cd test/e2e && npx vitest run tests/${SUITE}.test.ts" >> "$GITHUB_OUTPUT"
+            echo "cmd=make e2e-${SUITE}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Run E2E tests

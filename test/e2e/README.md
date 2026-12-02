@@ -1,5 +1,10 @@
 # Frontman E2E Environment Contract
 
+`make e2e-oauth-start` runs the redirect checks and the verified-email signup test.
+Only the latter starts a second Phoenix process (port 4003) against the local
+WorkOS emulator. It verifies a password sign-in with an email code and stops
+at WordPress setup; it does not exercise hosted Magic Auth or email delivery.
+
 `test/e2e/global-setup.ts` always boots the Phoenix app with `MIX_ENV=e2e`.
 
 ## Server environment

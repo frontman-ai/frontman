@@ -9,6 +9,8 @@ Now you can visit [`frontman.local:4000`](https://frontman.local:4000) from your
 
 ## Hosted MCP access
 
+For work-email signup, enable Magic Auth and allow signups in the WorkOS environment configured for the server’s `/auth/callback`.
+
 Hosted MCP tool listing and calls require a current subscription with status
 `active` or an eligible `trialing` subscription. Canceled trials and free agent turns do not grant MCP access.
 Scheduled cancellation does not remove access while the status remains active.

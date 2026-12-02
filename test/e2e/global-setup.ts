@@ -11,9 +11,9 @@
 import { spawn, execSync, type ChildProcess } from "node:child_process";
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";
+import { databaseTask, SERVER_DIR, startPhoenix, waitForServer } from "./helpers/phoenix.js";
 
 const ROOT = resolve(import.meta.dirname, "../..");
-const SERVER_DIR = resolve(ROOT, "apps/frontman_server");
 const CLIENT_DIR = resolve(ROOT, "libs/client");
 
 const PHOENIX_PORT = 4002;
@@ -63,28 +63,8 @@ const E2E_ENV = {
   PHX_SERVER: parseEnvBoolean("PHX_SERVER", true) ? "true" : "false",
 } satisfies NodeJS.ProcessEnv;
 
-let phoenixProc: ChildProcess | undefined;
+let stopPhoenix: ReturnType<typeof startPhoenix> | undefined;
 let clientProc: ChildProcess | undefined;
-
-async function waitForServer(
-  url: string,
-  label: string,
-  timeoutMs = 60_000,
-): Promise<void> {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    try {
-      const res = await fetch(url).catch(() => null);
-      if (res && (res.ok || res.status === 302 || res.status === 404)) {
-        console.log(`  [e2e] ${label} ready at ${url}`);
-        return;
-      }
-    } catch {
-    }
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  throw new Error(`[e2e] ${label} did not become ready within ${timeoutMs}ms`);
-}
 
 export async function setup() {
   console.log("[e2e] Global setup starting…");
@@ -97,8 +77,8 @@ export async function setup() {
   }
 
   console.log("  [e2e] Creating and migrating e2e database…");
-  execSync("mix ecto.create --quiet", { cwd: SERVER_DIR, env: E2E_ENV, stdio: "pipe" });
-  execSync("mix ecto.migrate --quiet", { cwd: SERVER_DIR, env: E2E_ENV, stdio: "pipe" });
+  databaseTask("create", E2E_ENV);
+  databaseTask("migrate", E2E_ENV);
 
   console.log("  [e2e] Seeding test user…");
   execSync("mix run priv/repo/e2e_seeds.exs", {
@@ -115,23 +95,7 @@ export async function setup() {
   });
 
   console.log("  [e2e] Starting Phoenix server on port", PHOENIX_PORT, "…");
-  phoenixProc = spawn("mix", ["phx.server"], {
-    cwd: SERVER_DIR,
-    env: E2E_ENV,
-    stdio: "pipe",
-  });
-  phoenixProc.stdout?.on("data", (d: Buffer) => {
-    const msg = d.toString();
-    if (msg.includes("Running") || msg.includes("Access") || msg.includes("error") || msg.includes("Error")) {
-      process.stdout.write(`  [phoenix] ${msg}`);
-    }
-  });
-  phoenixProc.stderr?.on("data", (d: Buffer) => {
-    const msg = d.toString();
-    if (msg.includes("error") || msg.includes("Error")) {
-      process.stderr.write(`  [phoenix] ${msg}`);
-    }
-  });
+  stopPhoenix = startPhoenix(E2E_ENV);
 
   console.log("  [e2e] Starting client Vite dev server on port", CLIENT_PORT, "…");
   const viteBin = resolveBin(CLIENT_DIR, "vite");
@@ -163,8 +127,8 @@ export async function teardown() {
     console.log("  [e2e] Client Vite dev server stopped.");
   }
 
-  if (phoenixProc) {
-    phoenixProc.kill("SIGTERM");
+  if (stopPhoenix) {
+    await stopPhoenix();
     console.log("  [e2e] Phoenix server stopped.");
   }
 
