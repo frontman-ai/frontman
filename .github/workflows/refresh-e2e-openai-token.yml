@@ -8,6 +8,7 @@ on:
         default: false
       refresh_threshold_seconds:
         description: "Refresh when token expires within this many seconds"
+        type: string
         required: true
         default: "259200"
   schedule:
@@ -16,13 +17,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: refresh-e2e-openai-token
-  cancel-in-progress: false
-
 jobs:
   refresh-e2e-openai-token:
     name: Refresh E2E OpenAI token
+    concurrency:
+      group: e2e
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 15
 

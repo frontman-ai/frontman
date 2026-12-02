@@ -38,10 +38,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: e2e
-  queue: max
-
 env:
   FRONTMAN_INTERNAL_DEV: "true"
 
@@ -98,6 +94,9 @@ jobs:
 
   e2e:
     name: E2E (${{ github.event.inputs.test_suite || 'all' }})
+    concurrency:
+      group: e2e
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:

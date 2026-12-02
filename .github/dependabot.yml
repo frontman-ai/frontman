@@ -22,7 +22,7 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-      day: "monday"
+      day: "tuesday"
       time: "05:00"
       timezone: "Etc/UTC"
     labels:
@@ -56,8 +56,8 @@ updates:
     directory: "/test/sites/vue-vite-app"
     schedule:
       interval: "weekly"
-      day: "monday"
-      time: "05:00"
+      day: "wednesday"
+      time: "09:00"
       timezone: "Etc/UTC"
     labels:
       - "dependencies"
@@ -69,7 +69,7 @@ updates:
     directory: "/apps/frontman_server"
     schedule:
       interval: "weekly"
-      day: "monday"
+      day: "wednesday"
       time: "05:00"
       timezone: "Etc/UTC"
     labels:
@@ -89,7 +89,7 @@ updates:
     directory: "/apps/swarm_ai"
     schedule:
       interval: "weekly"
-      day: "monday"
+      day: "thursday"
       time: "05:00"
       timezone: "Etc/UTC"
     labels:
@@ -106,8 +106,8 @@ updates:
     directory: "/apps/frontman_server"
     schedule:
       interval: "weekly"
-      day: "monday"
-      time: "05:00"
+      day: "thursday"
+      time: "09:00"
       timezone: "Etc/UTC"
     labels:
       - "dependencies"
@@ -121,7 +121,7 @@ updates:
     directory: "/.devcontainer"
     schedule:
       interval: "weekly"
-      day: "monday"
+      day: "friday"
       time: "05:00"
       timezone: "Etc/UTC"
     labels:
