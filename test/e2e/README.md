@@ -40,15 +40,6 @@ Copy `test/e2e/.env.example` to `test/e2e/.env` and populate:
 - `E2E_OPENAI_REFRESH_TOKEN`
 - `E2E_OPENAI_ACCOUNT_ID`
 
-In CI, the live E2E job and the token refresh job share a queue because both
-can rotate the same OpenAI credentials. GitHub reads repository secrets when
-it queues a workflow, so a waiting run can still have an old token.
-
-If OpenAI rejects an unexpired access token, run [Refresh E2E OpenAI token](../../.github/workflows/refresh-e2e-openai-token.yml)
-on the default branch with `force_refresh` enabled. If OpenAI also rejects the
-refresh token, reauthenticate the E2E account and update its Actions and Dependabot
-secrets. After recovery, start a new E2E run.
-
 The suite also requires the development WorkOS API key and client ID as resolved
 `WORKOS_API_KEY` and `WORKOS_CLIENT_ID` process environment variables. The
 server's `apps/frontman_server/envs/.dev.secrets.env` contains 1Password
