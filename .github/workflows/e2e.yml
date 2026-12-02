@@ -34,7 +34,6 @@ on:
           - vite
           - vue-vite
           - oauth-start
-          - verified-email
 
 permissions:
   contents: read
@@ -190,7 +189,6 @@ jobs:
           mix deps.get
 
       - name: Refresh E2E OpenAI token if needed
-        if: inputs.test_suite != 'verified-email'
         id: token
         working-directory: apps/frontman_server
         env:
@@ -199,7 +197,6 @@ jobs:
         run: mix run --no-start priv/scripts/e2e_openai_token.exs
 
       - name: Use refreshed E2E OpenAI token for this run
-        if: inputs.test_suite != 'verified-email'
         run: |
           echo "E2E_OPENAI_ACCESS_TOKEN=${{ steps.token.outputs.access_token }}" >> "$GITHUB_ENV"
           echo "E2E_OPENAI_REFRESH_TOKEN=${{ steps.token.outputs.refresh_token }}" >> "$GITHUB_ENV"
@@ -289,18 +286,16 @@ jobs:
         run: make -C libs/client test-screenshots
 
       - name: Determine test command
-        if: inputs.test_suite != 'verified-email'
         id: test-cmd
         run: |
           SUITE="${{ github.event.inputs.test_suite }}"
           if [ "$SUITE" = "all" ] || [ -z "$SUITE" ]; then
             echo "cmd=make e2e" >> "$GITHUB_OUTPUT"
           else
-            echo "cmd=cd test/e2e && npx vitest run tests/${SUITE}.test.ts" >> "$GITHUB_OUTPUT"
+            echo "cmd=make e2e-${SUITE}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Run E2E tests
-        if: inputs.test_suite != 'verified-email'
         env:
           WORKOS_API_KEY: ${{ secrets.E2E_WORKOS_API_KEY }}
           WORKOS_CLIENT_ID: ${{ vars.E2E_WORKOS_CLIENT_ID }}
@@ -309,10 +304,6 @@ jobs:
           test -n "$WORKOS_CLIENT_ID" || { echo "Missing E2E_WORKOS_CLIENT_ID Actions variable"; exit 1; }
           test -e test/e2e/.env || : > test/e2e/.env
           ${{ steps.test-cmd.outputs.cmd }}
-
-      - name: Run isolated email verification
-        if: inputs.test_suite == 'verified-email'
-        run: make e2e-verified-email
 
       - name: Cleanup workspace
         if: always()

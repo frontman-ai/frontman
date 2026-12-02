@@ -1,13 +1,28 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { resolve } from "node:path";
+import { createEmulator } from "@workos/emulate";
 import { chromium } from "playwright";
 import { expect, it } from "vitest";
 
-it("verified email signup resumes the original assistant request", { retry: 0 }, async () => {
-  const { E2E_WORKOS_BASE_URL: emulator, E2E_WORKOS_EMAIL: email, E2E_WORKOS_PASSWORD: password } = process.env;
-  if (!emulator || !email || !password) throw new Error("Run with make e2e-verified-email");
-  const origin = "https://localhost:4002";
+it("verified email signup resumes assistant setup", { retry: 0 }, async ({ onTestFinished }) => {
+  const email = `verified-${randomUUID()}@example.test`;
+  const password = randomUUID();
+  const emulator = await createEmulator({
+    port: 0, interactiveAuth: { password: true }, seed: { users: [{ email, password, email_verified: false }] },
+  });
+  onTestFinished(() => emulator.close());
+  const cwd = resolve(import.meta.dirname, "../../../apps/frontman_server");
+  const origin = "https://localhost:4003";
+  const phoenix = spawn("mix", ["phx.server"], { cwd, stdio: "inherit", env: {
+    ...process.env, MIX_ENV: "e2e", E2E_WORKOS_BASE_URL: emulator.url,
+    WORKOS_API_KEY: emulator.apiKey, WORKOS_CLIENT_ID: "client_verified_email_e2e",
+  } });
+  const stopped = once(phoenix, "exit");
+  onTestFinished(async () => { phoenix.kill(); await stopped; });
+  await expect.poll(async () => (await fetch(`${origin}/users/log-in`).catch(() => null))?.status,
+    { timeout: 60_000 }).toBe(200);
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
@@ -16,7 +31,7 @@ it("verified email signup resumes the original assistant request", { retry: 0 },
     await page.getByLabel("Email address").fill(email);
     await page.getByRole("button", { name: "Continue with email" }).click();
 
-    await page.waitForURL(`${emulator}/user_management/authorize?**`);
+    await page.waitForURL(`${emulator.url}/user_management/authorize?**`);
     expect(await page.locator('input[type="email"]').inputValue()).toBe(email);
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.locator('input[type="password"]').fill(password);
@@ -24,8 +39,8 @@ it("verified email signup resumes the original assistant request", { retry: 0 },
     const code = page.locator('input[autocomplete="one-time-code"]');
     await code.waitFor();
 
-    const events = await page.request.get(`${emulator}/events?events=email_verification.created`, {
-      headers: { Authorization: `Bearer ${process.env.WORKOS_API_KEY}` },
+    const events = await page.request.get(`${emulator.url}/events?events=email_verification.created`, {
+      headers: { Authorization: `Bearer ${emulator.apiKey}` },
     });
     expect(events.status()).toBe(200);
     const { data }: { data: { data: { email: string; user_id: string; code: string } }[] } = await events.json();
@@ -52,8 +67,8 @@ it("verified email signup resumes the original assistant request", { retry: 0 },
       [%{provider: "email", provider_id: ^provider_id}] = Accounts.WorkOS.list_identities(user)
       Repo.delete!(user)
     `], {
-      cwd: resolve(import.meta.dirname, "../../../apps/frontman_server"),
-      env: { ...process.env, MIX_ENV: "e2e", E2E_VERIFIED_PROVIDER_ID: verification.user_id },
+      cwd,
+      env: { ...process.env, MIX_ENV: "e2e", E2E_WORKOS_EMAIL: email, E2E_VERIFIED_PROVIDER_ID: verification.user_id },
     });
   } finally {
     await browser.close();

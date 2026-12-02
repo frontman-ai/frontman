@@ -14,10 +14,7 @@ export default defineConfig({
     fileParallelism: false,
     sequence: { concurrent: false },
 
-    include: process.env.E2E_WORKOS_BASE_URL
-      ? ["tests/verified-email.test.ts"]
-      : ["tests/**/*.test.ts"],
-    exclude: process.env.E2E_WORKOS_BASE_URL ? [] : ["tests/verified-email.test.ts"],
+    include: ["tests/**/*.test.ts"],
 
     globalSetup: ["./global-setup.ts"],
   },

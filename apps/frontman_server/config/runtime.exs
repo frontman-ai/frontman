@@ -62,6 +62,7 @@ if config_env() == :e2e do
 
   if emulator_url = System.get_env("E2E_WORKOS_BASE_URL") do
     config :frontman_server, :workos_config, api_base: emulator_url
+    config :frontman_server, FrontmanServerWeb.Endpoint, url: [port: 4003], https: [port: 4003]
   end
 end
 
