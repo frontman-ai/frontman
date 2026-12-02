@@ -1,6 +1,7 @@
 <Layouts.app flash={@flash} current_scope={@current_scope} focused>
   <Layouts.connection
-    title="Turn your next customer conversation into a better sales page"
+    page_heading="Turn your next customer conversation into a better sales page"
+    title="Sign in or sign up for Frontman"
     assistant={@assistant_connection}
   >
     <:intro>
@@ -32,9 +33,6 @@
         >Continue as {@current_scope.user.email}</button>
       </.form>
       <div :if={!@current_scope || !@embedded_request} class="space-y-3">
-        <p class="font-medium">
-          Sign in or sign up for Frontman
-        </p>
         <.form for={@form} action={~p"/auth/email"} method="post" id="email-login-form">
           <.embedded_request request={@embedded_request} />
           <.input

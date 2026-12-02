@@ -91,6 +91,7 @@ defmodule FrontmanServerWeb.Layouts do
 
   @doc "Shared shell for sign-in, assistant authorization, and site connection."
   attr(:title, :string, required: true)
+  attr(:page_heading, :string, default: nil)
   attr(:step, :integer, default: 1, values: [1, 2, 3])
   attr(:assistant, :boolean, default: true)
   slot(:intro)
@@ -99,6 +100,12 @@ defmodule FrontmanServerWeb.Layouts do
 
   def connection(assigns) do
     ~H"""
+    <h1
+      :if={@page_heading}
+      class="mx-auto mb-8 max-w-3xl text-balance text-center text-3xl font-medium leading-tight tracking-tight sm:text-5xl"
+    >
+      {@page_heading}
+    </h1>
     <section
       aria-labelledby="connect-heading"
       class="mx-auto w-full max-w-[35rem] rounded-3xl bg-zinc-900 p-6 sm:p-8"
@@ -106,12 +113,17 @@ defmodule FrontmanServerWeb.Layouts do
     >
       <div class="min-w-0">
         <.connection_progress :if={@assistant} step={@step} />
-        <h1
+        <.dynamic_tag
+          tag_name={if @page_heading, do: "h2", else: "h1"}
           id="connect-heading"
-          class="mt-6 text-3xl font-medium leading-tight tracking-tight"
+          class={[
+            "font-medium leading-tight tracking-tight",
+            if(@page_heading, do: "text-2xl", else: "text-3xl"),
+            (@assistant || !@page_heading) && "mt-6"
+          ]}
         >
           {@title}
-        </h1>
+        </.dynamic_tag>
         <div class="mt-3 text-sm leading-6 text-zinc-400">
           {render_slot(@intro)}
         </div>

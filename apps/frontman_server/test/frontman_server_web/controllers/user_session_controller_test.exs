@@ -17,13 +17,17 @@ defmodule FrontmanServerWeb.UserSessionControllerTest do
     test "offers Google and GitHub without a local password form", %{conn: conn} do
       conn = get(conn, ~p"/users/log-in")
       response = html_response(conn, 200)
-      assert response =~ "Sign in or sign up for Frontman"
+      document = LazyHTML.from_document(response)
+
+      assert document |> LazyHTML.query("h2") |> LazyHTML.text() =~
+               "Sign in or sign up for Frontman"
+
       assert response =~ "Continue with GitHub"
       assert response =~ "Continue with Google"
       refute response =~ ~s(id="email-link-form")
       refute response =~ ~s(id="login-form")
       refute response =~ ~s(type="password")
-      form = response |> LazyHTML.from_document() |> LazyHTML.query("#google-login-form")
+      form = LazyHTML.query(document, "#google-login-form")
       assert LazyHTML.attribute(form, "action") == ["/auth/google"]
       assert LazyHTML.attribute(form, "method") == ["post"]
     end
