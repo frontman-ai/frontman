@@ -1,7 +1,7 @@
 # Frontman E2E Environment Contract
 
 `make e2e-oauth-start` tests signup through WordPress setup with an empty Frontman database.
-The WorkOS emulator issues codes for fresh email addresses and uses seeded Google/GitHub identities; the tests do not exercise inbox delivery or live social signup.
+Only the email signup tests use the WorkOS emulator. The Google/GitHub tests check Frontman's authorization redirects, not live consent or upstream signup.
 
 `test/e2e/global-setup.ts` always boots the Phoenix app with `MIX_ENV=e2e`.
 

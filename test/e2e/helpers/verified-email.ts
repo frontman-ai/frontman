@@ -3,15 +3,14 @@ import { createEmulator } from "@workos/emulate";
 import { it } from "vitest";
 import { databaseTask, startPhoenix, waitForServer } from "./phoenix.js";
 
-export type Signup = { origin: string; providerOrigin: string; email: string; code: () => Promise<string> };
+export type Signup = { origin: string; email: string; code: () => Promise<string> };
 
-export const signupTest = (seed: "none" | "email" | "Google" | "GitHub") => it.extend<{ signup: Signup }>({
+export const signupTest = (seed: "none" | "email") => it.extend<{ signup: Signup }>({
   signup: async ({}, use) => {
     const id = randomUUID().replaceAll("-", "");
     const email = `verified-${id}@example.test`;
     await using resources = new AsyncDisposableStack();
-    const users = seed === "none" ? [] : seed === "email" ? [{ email, email_verified: false }]
-      : [{ email, email_verified: true, oauth_provider: `${seed}OAuth` }];
+    const users = seed === "none" ? [] : [{ email, email_verified: false }];
     const emulator = await createEmulator({ port: 0, seed: { users } });
     resources.defer(() => emulator.close());
     const origin = "https://localhost:4003";
@@ -22,7 +21,7 @@ export const signupTest = (seed: "none" | "email" | "Google" | "GitHub") => it.e
     databaseTask("migrate", env);
     resources.defer(startPhoenix(env));
     await waitForServer(`${origin}/users/log-in`, "assistant signup Phoenix");
-    await use({ origin, providerOrigin: emulator.url, email, code: async () => {
+    await use({ origin, email, code: async () => {
       const response = await fetch(`${emulator.url}/events?events=magic_auth.created`, {
         headers: { Authorization: `Bearer ${emulator.apiKey}` },
       });

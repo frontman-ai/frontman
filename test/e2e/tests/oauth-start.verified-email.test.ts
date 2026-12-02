@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 import { expect } from "vitest";
-import { signupTest, type Signup } from "../helpers/assistant-signup.js";
+import { signupTest, type Signup } from "../helpers/verified-email.js";
 
 signupTest("email")("a user who changes the signup address can resend a code and resume assistant setup", { retry: 0 }, async ({ signup }) => {
   await verifySignup(signup, { changeAddress: true });

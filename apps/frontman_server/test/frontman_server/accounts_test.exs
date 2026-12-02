@@ -103,6 +103,27 @@ defmodule FrontmanServer.AccountsTest do
   end
 
   describe "OAuth registration" do
+    for {method, provider} <- [{"GoogleOAuth", "google"}, {"GitHubOAuth", "github"}] do
+      @tag method: method, provider: provider
+      test "first #{provider} login creates an account and subsequent login keeps its owner", %{
+        method: method,
+        provider: provider
+      } do
+        email = unique_user_email()
+        subject = Ecto.UUID.generate()
+        claims = %{"id" => subject, "email" => email, "email_verified" => true}
+        refute Accounts.get_user_by_email(email)
+
+        assert {:ok, %{id: id} = user} =
+                 Accounts.WorkOS.sign_in_authenticated_user(method, claims, nil)
+
+        assert [%{provider: ^provider, provider_id: ^subject}] =
+                 Accounts.list_user_identities(user)
+
+        assert {:ok, %{id: ^id}} = Accounts.WorkOS.sign_in_authenticated_user(method, claims, nil)
+      end
+    end
+
     test "verified email keeps its owner after an address change and rejects a conflicting owner" do
       email = unique_user_email()
       claims = %{"id" => "email-subject", "email" => email, "email_verified" => true}
