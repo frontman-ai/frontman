@@ -71,7 +71,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: "24.4.1"
+          node-version-file: mise.toml
 
       - name: Enable Corepack
         run: corepack enable && corepack install
@@ -152,7 +152,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: "24.4.1"
+          node-version-file: mise.toml
 
       - name: Enable Corepack
         run: corepack enable && corepack install

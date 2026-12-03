@@ -1,0 +1,42 @@
+name: macOS native install
+
+on:
+  pull_request:
+    paths:
+      - "mise.toml"
+      - "**/package.json"
+      - ".yarnrc.yml"
+      - "yarn.lock"
+      - "test/macos-native-install/**"
+      - ".github/workflows/macos-native-install.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-native-install-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-install:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: mise.toml
+
+      - name: Enable the repository's Yarn version
+        run: corepack enable && corepack install
+
+      - name: Install locked dependencies
+        run: yarn install --immutable
+
+      - name: Exercise fsevents and its node-gyp
+        timeout-minutes: 3
+        run: make -C test/macos-native-install test

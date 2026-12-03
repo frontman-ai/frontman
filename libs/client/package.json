@@ -68,7 +68,7 @@
 		"rescript": "catalog:",
 		"rescript-base-ui": "^1.8.2",
 		"rescript-vitest": "catalog:",
-		"shadcn": "^4.22.1",
+		"shadcn": "^4.24.0",
 		"streamdown": "^2.7.1",
 		"sury": "catalog:",
 		"sury-ppx": "catalog:",

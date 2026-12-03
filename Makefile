@@ -240,8 +240,9 @@ dev-marketing:
 .PHONY: install build rescript-watch rescript-build rescript-format reanalyze clean hooks-install setup-elixir-tools verify-toolchain-pins check-source-comments
 
 .PHONY: security-dependencies
+SECURITY_DEPENDENCIES ?= next sharp js-yaml svgo browserslist postcss-selector-parser qs vitest @vitest/browser-playwright @vitest/coverage-v8 mermaid
 security-dependencies:
-	yarn up -R next sharp js-yaml svgo browserslist postcss-selector-parser qs vitest @vitest/browser-playwright @vitest/coverage-v8 mermaid
+	yarn up -R $(SECURITY_DEPENDENCIES)
 
 install:
 	@printf "$(YELLOW)Installing dependencies...$(RESET)\n"

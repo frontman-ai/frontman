@@ -21,7 +21,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7.1.0
         with:
-          node-version: '24.4.1'
+          node-version-file: mise.toml
 
       - name: Enable Corepack
         run: corepack enable && corepack install
