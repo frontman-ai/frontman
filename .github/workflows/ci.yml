@@ -141,7 +141,7 @@ jobs:
         run: make -C libs/frontman-client test-coverage
 
       - name: Coverage report
-        uses: clearlyip/code-coverage-report-action@0ab426a9ebdec93818637e70d617ce556e933a62
+        uses: clearlyip/code-coverage-report-action@3d053c09e924d86d7cd88e98b08e198ffdb9e9bb
         with:
           filename: libs/frontman-client/coverage/cobertura-coverage.xml
           overall_coverage_fail_threshold: 0
@@ -185,7 +185,7 @@ jobs:
         run: make -C libs/frontman-core test-coverage
 
       - name: Coverage report
-        uses: clearlyip/code-coverage-report-action@0ab426a9ebdec93818637e70d617ce556e933a62
+        uses: clearlyip/code-coverage-report-action@3d053c09e924d86d7cd88e98b08e198ffdb9e9bb
         with:
           filename: libs/frontman-core/coverage/cobertura-coverage.xml
           overall_coverage_fail_threshold: 0
@@ -232,7 +232,7 @@ jobs:
         run: make -C libs/frontman-nextjs test-otel-compat
 
       - name: Coverage report
-        uses: clearlyip/code-coverage-report-action@0ab426a9ebdec93818637e70d617ce556e933a62
+        uses: clearlyip/code-coverage-report-action@3d053c09e924d86d7cd88e98b08e198ffdb9e9bb
         with:
           filename: libs/frontman-nextjs/coverage/cobertura-coverage.xml
           overall_coverage_fail_threshold: 0
@@ -276,7 +276,7 @@ jobs:
         run: make -C libs/react-statestore test-coverage
 
       - name: Coverage report
-        uses: clearlyip/code-coverage-report-action@0ab426a9ebdec93818637e70d617ce556e933a62
+        uses: clearlyip/code-coverage-report-action@3d053c09e924d86d7cd88e98b08e198ffdb9e9bb
         with:
           filename: libs/react-statestore/coverage/cobertura-coverage.xml
           overall_coverage_fail_threshold: 0
@@ -320,7 +320,7 @@ jobs:
         run: make -C libs/client test-coverage
 
       - name: Coverage report
-        uses: clearlyip/code-coverage-report-action@0ab426a9ebdec93818637e70d617ce556e933a62
+        uses: clearlyip/code-coverage-report-action@3d053c09e924d86d7cd88e98b08e198ffdb9e9bb
         with:
           filename: libs/client/coverage/cobertura-coverage.xml
           overall_coverage_fail_threshold: 0
@@ -600,7 +600,7 @@ jobs:
 
 
       - name: Setup Erlang/Elixir via mise
-        uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c
         with:
           install: true
           cache: true
@@ -691,7 +691,7 @@ jobs:
 
 
       - name: Setup Erlang/Elixir via mise
-        uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c
         with:
           install: true
           install_args: erlang elixir
@@ -755,7 +755,7 @@ jobs:
           MIX_TEST_DB_SUFFIX: "_run_${{ github.run_id }}"
 
       - name: Coverage report
-        uses: clearlyip/code-coverage-report-action@0ab426a9ebdec93818637e70d617ce556e933a62
+        uses: clearlyip/code-coverage-report-action@3d053c09e924d86d7cd88e98b08e198ffdb9e9bb
         with:
           filename: apps/frontman_server/cover/cobertura.xml
           overall_coverage_fail_threshold: 0
@@ -796,7 +796,7 @@ jobs:
 
 
       - name: Setup Erlang/Elixir via mise
-        uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c
         with:
           install: true
           cache: true
