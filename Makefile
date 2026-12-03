@@ -248,17 +248,21 @@ install:
 	yarn install
 	@$(MAKE) hooks-install
 
-.PHONY: prepare-deps prepare-server-deps
+.PHONY: prepare-deps prepare-server-deps check-prepare-tools
+prepare-deps: PREPARE_TOOLS := node yarn elixir erlang
 prepare-deps: prepare-server-deps
-	@MISE_YES=false MISE_AUTO_INSTALL=false YARN_ENABLE_GLOBAL_CACHE=true mise exec node yarn -- yarn install --immutable </dev/null || { \
-		printf 'JS dependency preparation failed. Read the error above. For toolchain errors, run mise trust and mise install node yarn, then retry make prepare-deps.\n' >&2; exit 1; \
-	}
+	@MISE_YES=false MISE_AUTO_INSTALL=false YARN_ENABLE_GLOBAL_CACHE=true mise exec node yarn -- yarn install --immutable </dev/null
 
-prepare-server-deps:
+prepare-server-deps: check-prepare-tools
+	@MISE_YES=false MISE_AUTO_INSTALL=false mise exec elixir erlang -- bash bin/prepare-server-deps </dev/null
+
+PREPARE_TOOLS := elixir erlang
+check-prepare-tools:
 	@command -v mise >/dev/null || { printf 'Install mise and the tools pinned in mise.toml first.\n' >&2; exit 1; }
-	@MISE_YES=false MISE_AUTO_INSTALL=false mise exec elixir erlang -- bash bin/prepare-server-deps </dev/null || { \
-		printf 'Server dependency preparation failed. For toolchain errors, run mise trust and mise install elixir erlang explicitly, then retry make prepare-deps.\n' >&2; exit 1; \
-	}
+	@missing=$$(MISE_YES=false MISE_AUTO_INSTALL=false mise ls --missing --no-header $(PREPARE_TOOLS) </dev/null) || exit 1; \
+	if [ -n "$$missing" ]; then \
+		printf 'Missing tools for dependency preparation:\n%s\nRun: mise install $(PREPARE_TOOLS)\n' "$$missing" >&2; exit 1; \
+	fi
 
 hooks-install:
 	@printf "$(YELLOW)Installing git hooks...$(RESET)\n"
