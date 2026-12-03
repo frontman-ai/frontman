@@ -41,7 +41,7 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
     instructions = LazyHTML.query(document, "#connect-no-sites") |> LazyHTML.text()
     assert instructions =~ "Install and activate"
     assert instructions =~ user.email
-    assert instructions =~ "enable MCP"
+    assert instructions =~ "Connect this site"
     refute page =~ ~s(id="connect-access")
     refute page =~ ~s(id="checkout-plan")
     assert PaperTiger.Test.requests(method: :get, path: "/v1/prices/price_monthly_test") == []

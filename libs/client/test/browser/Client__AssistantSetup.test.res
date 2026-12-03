@@ -23,7 +23,7 @@ afterEach(() => {
 })
 
 let _ = [
-  ("unlinked", Client__State__Types.WordPressUnlinked),
+  ("unlinked", Client__State__Types.WordPressUnlinked({enabled: true})),
   ("linked", WordPressLinked({enabled: true})),
 ]
 ->Array.forEach(((name, status)) =>
@@ -51,6 +51,31 @@ let _ = [
       Client__State__Protocol.NavigateFrontman("https://example.test/wp-admin/admin.php?page=frontman&other=keep#preview"),
     ])
   })
+)
+
+let _ = [(true, "Connect this site"), (false, "Enable MCP and connect")]->Array.forEach(
+  ((enabled, label)) =>
+    testAsync(`unlinked assistant setup offers "${label}" after checking access`, async t => {
+      force({
+        ...Initialization.defaultState,
+        connection: Client__ConnectionTestHelpers.ready(),
+        wordPressConnectionStatus: WordPressChecking,
+      })
+      render(<Client__AssistantSetup />)
+      Client__State__Store.dispatch(WordPressConnectionCompletion({
+        requestId: Initialization.defaultState.wordPressConnectionRequestId,
+        result: Ok({connected: false, enabled}),
+        credentialRisk: false,
+      }))
+      await waitFor(() => {
+        let button = query(".assistant-setup-card button:not([disabled])")->Option.getOrThrow
+        t->expect(button->Element.asNode->Node.textContent->Null.getOrThrow)->Expect.toBe(label)
+        let card = query(".assistant-setup-card")->Option.getOrThrow->Element.asNode
+        let text = card.textContent->Null.getOrThrow
+        t->expect(text->String.includes("change and delete site content"))->Expect.toBe(true)
+        t->expect(text->String.includes("creates and stores a WordPress Application Password"))->Expect.toBe(true)
+      })
+    })
 )
 
 testAsync("disabled connection offers enable, not a completed handoff", async t => {
@@ -89,7 +114,7 @@ testAsync("assistant arrival keeps authentication visible and restores the focus
     t->expect(StateStore.getState(Client__State__Store.store).settingsModalTab)->Expect.toEqual(None)
   })
   let state = StateStore.getState(Client__State__Store.store)
-  force({...state, connection: None, wordPressConnectionStatus: WordPressUnlinked})
+  force({...state, connection: None, wordPressConnectionStatus: WordPressUnlinked({enabled: true})})
   await waitFor(() => {
     t->expect(query(".assistant-setup-card")->Option.isSome)->Expect.toBe(true)
     t->expect(query("[data-slot='dialog-content']")->Option.isNone)->Expect.toBe(true)
@@ -112,6 +137,7 @@ let _ = [
     await waitFor(() => {
       let text = query(".assistant-setup-card")->Option.getOrThrow->Element.asNode->Node.textContent->Null.getOrThrow
       t->expect(text->String.includes("Reload Frontman"))->Expect.toBe(true)
+      t->expect(text->String.includes("Connect this site"))->Expect.toBe(false)
       t->expect(text->String.includes("Enable MCP and connect"))->Expect.toBe(false)
       t->expect(query("[data-slot='dialog-content']")->Option.isNone)->Expect.toBe(true)
     })
@@ -124,6 +150,7 @@ testAsync("assistant arrival waits for Frontman before offering site connection"
   await waitFor(() => {
     let text = query(".assistant-setup-card")->Option.getOrThrow->Element.asNode->Node.textContent->Null.getOrThrow
     t->expect(text->String.includes("Connecting to Frontman..."))->Expect.toBe(true)
+    t->expect(text->String.includes("Connect this site"))->Expect.toBe(false)
     t->expect(text->String.includes("Enable MCP and connect"))->Expect.toBe(false)
   })
 })

@@ -267,7 +267,7 @@ let providerSetupPromptRequired = (state: state, framework: Client__RuntimeConfi
       _,
       WordPressNotChecked | WordPressChecking | WordPressLinked(_) | WordPressUpdatingAccess(_),
     ) => false
-    | (false, WordPressUnlinked | WordPressLinking | WordPressConnectionFailed(_)) =>
+    | (false, WordPressUnlinked(_) | WordPressLinking | WordPressConnectionFailed(_)) =>
       providerSetupRequired(state)
     }
   | Nextjs | Vite | Astro => providerSetupRequired(state)

@@ -41,14 +41,18 @@ class Frontman_UI {
 	}
 
 	/**
-	 * Record first activation without resetting existing dismissals.
-	 * Network activation uses one network marker instead of iterating over sites.
+	 * Only seed MCP on first site activation, not on upgrade or reactivation.
+	 * Network activation records the welcome but leaves MCP to each site's admin.
 	 */
 	public static function activate( bool $network_wide = false ): void {
 		if ( is_multisite() && $network_wide ) {
 			add_site_option( 'frontman_welcome_activated', 1 );
-		} else {
-			add_option( 'frontman_welcome_activated', 1, '', false );
+			return;
+		}
+
+		$first_activation = add_option( 'frontman_welcome_activated', 1, '', false );
+		if ( $first_activation && null === get_option( 'frontman_mcp_enabled', null ) ) {
+			add_option( 'frontman_mcp_enabled', true, '', false );
 		}
 	}
 

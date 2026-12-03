@@ -27,15 +27,15 @@ let make = (~status: Client__State__Types.wordPressConnectionStatus, ~focused=fa
       <p className="text-sm text-zinc-400" role="status"> {React.string("Connection status is unavailable. Connect to Frontman to check this site.")} </p>
     | WordPressChecking =>
       <p className="text-sm text-zinc-400" role="status"> {React.string("Checking this site's connection...")} </p>
-    | WordPressUnlinked | WordPressLinking =>
+    | WordPressUnlinked(_) | WordPressLinking =>
       <>
         {focused ? React.null : <p className="text-sm text-zinc-400">
           {React.string("Connect this WordPress site to your Frontman account. No AI provider key is needed.")}
         </p>}
         <p className="text-sm text-zinc-400">
           {React.string(focused
-            ? "Connecting lets AI tools change and delete site content and creates a stored WordPress Application Password."
-            : "Connecting enables site-wide MCP access. Tools can change and delete content. Frontman creates and stores an Application Password with your administrator account's broader REST permissions. Disabling MCP does not revoke this password.")}
+            ? "Connecting lets AI tools change and delete site content. When you connect, Frontman creates and stores a WordPress Application Password."
+            : "Tools can change and delete content across this site. When you connect, Frontman creates and stores a WordPress Application Password with your administrator account's broader REST permissions. Disabling MCP does not revoke this password.")}
         </p>
       </>
     | WordPressConnectionFailed(message) =>
@@ -52,10 +52,12 @@ let make = (~status: Client__State__Types.wordPressConnectionStatus, ~focused=fa
               : (enabled ? "Disable MCP" : "Enable MCP")
           )}
         </Button>
-      | WordPressUnlinked | WordPressLinking =>
-        <Button className type_="button" disabled={status == WordPressLinking} onClick={_ => onConnect()}>
-          {React.string(status == WordPressLinking ? "Connecting..." : "Enable MCP and connect")}
+      | WordPressUnlinked({enabled}) =>
+        <Button className type_="button" onClick={_ => onConnect()}>
+          {React.string(enabled ? "Connect this site" : "Enable MCP and connect")}
         </Button>
+      | WordPressLinking =>
+        <Button className type_="button" disabled=true> {React.string("Connecting...")} </Button>
       | WordPressConnectionFailed(_) =>
         <Button className type_="button" onClick={_ => onCheck()}> {React.string("Check again")} </Button>
       | WordPressNotChecked | WordPressChecking => React.null
@@ -82,7 +84,7 @@ let make = (~status: Client__State__Types.wordPressConnectionStatus, ~focused=fa
     <details className="text-sm text-zinc-400">
       <summary className="cursor-pointer text-zinc-200"> {React.string("Permissions and revocation")} </summary>
       <div className="mt-2 space-y-2">
-        {focused ? <p> {React.string("Connecting enables site-wide MCP access. The stored Application Password has your administrator account's broader REST permissions. Manage MCP access in Frontman Settings.")} </p> : React.null}
+        {focused ? <p> {React.string("MCP access is site-wide. The stored Application Password has your administrator account's broader REST permissions. Manage MCP access in Frontman Settings.")} </p> : React.null}
         <p> {React.string("A saved connection does not confirm that its credentials are valid.")} </p>
         <p> {React.string(`Disabling MCP only disables MCP routes. It does not revoke Application Passwords or their other REST access. To revoke the password, remove "Frontman MCP" in your WordPress profile.`)} </p>
       </div>

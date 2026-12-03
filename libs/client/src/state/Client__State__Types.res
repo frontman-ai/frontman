@@ -245,7 +245,7 @@ type settingsTab = General | Providers | Billing
 type wordPressConnectionStatus =
   | WordPressNotChecked
   | WordPressChecking
-  | WordPressUnlinked
+  | WordPressUnlinked({enabled: bool})
   | WordPressLinking
   | WordPressLinked({enabled: bool})
   | WordPressUpdatingAccess({enabled: bool})

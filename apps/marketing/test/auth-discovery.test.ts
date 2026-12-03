@@ -46,7 +46,7 @@ test('built auth.md describes WordPress provisioning and separates the three cre
 	expect(body).toContain('If a provider prompt appears, click Connect AI provider to open Settings')
 	expect(body).toContain('Open Settings, then General')
 	expect(body).toContain('do not need to connect an AI provider or enter a key')
-	expect(body).toContain('Enable MCP and connect')
+	expect(body).toContain('Connect this site')
 	expect(body).toContain('POST https://api.frontman.sh/api/wordpress/connections')
 	expect(body).toContain("requires the embedded client's Frontman bearer token")
 	expect(body).toContain('WordPress Application Password named Frontman MCP')
