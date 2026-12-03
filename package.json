@@ -46,7 +46,6 @@
 		"satori/fflate": "0.7.5",
 		"rescript-vitest/vitest": "5.0.5",
 		"qs": "^6.16.1",
-		"glob": ">=13.0.5",
 		"yaml": ">=2.8.3",
 		"esbuild": ">=0.28.1",
 		"postcss": ">=8.5.23",
