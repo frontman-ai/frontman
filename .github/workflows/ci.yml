@@ -53,7 +53,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.4.1'
+          node-version-file: mise.toml
 
       - name: Check source comments
         run: make check-source-comments
@@ -83,7 +83,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.4.1'
+          node-version-file: mise.toml
 
       - name: Enable Corepack
         run: corepack enable && corepack install
@@ -122,7 +122,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.4.1'
+          node-version-file: mise.toml
 
       - name: Enable Corepack
         run: corepack enable && corepack install
@@ -166,7 +166,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.4.1'
+          node-version-file: mise.toml
 
       - name: Enable Corepack
         run: corepack enable && corepack install
@@ -210,7 +210,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.4.1'
+          node-version-file: mise.toml
 
       - name: Enable Corepack
         run: corepack enable && corepack install
@@ -257,7 +257,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.4.1'
+          node-version-file: mise.toml
 
       - name: Enable Corepack
         run: corepack enable && corepack install
@@ -301,7 +301,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.4.1'
+          node-version-file: mise.toml
 
       - name: Enable Corepack
         run: corepack enable && corepack install
@@ -351,7 +351,7 @@ jobs:
         if: steps.changes.outputs.client == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.4.1'
+          node-version-file: mise.toml
 
       - name: Enable Corepack
         if: steps.changes.outputs.client == 'true'
@@ -397,7 +397,7 @@ jobs:
         if: steps.changes.outputs.protocol == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.4.1'
+          node-version-file: mise.toml
 
       - name: Enable Corepack
         if: steps.changes.outputs.protocol == 'true'
@@ -464,7 +464,7 @@ jobs:
         if: steps.changes.outputs.bridge == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.4.1'
+          node-version-file: mise.toml
 
       - name: Enable Corepack
         if: steps.changes.outputs.bridge == 'true'
@@ -503,7 +503,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.4.1'
+          node-version-file: mise.toml
 
       - name: Enable Corepack
         run: corepack enable && corepack install
@@ -544,7 +544,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: '24.4.1'
+          node-version-file: mise.toml
 
       - name: Enable Corepack
         run: corepack enable && corepack install

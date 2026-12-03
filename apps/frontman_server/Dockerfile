@@ -5,9 +5,9 @@ RUN apt-get update -y && \
     libssl-dev libncurses-dev && \
     apt-get clean && rm -f /var/lib/apt/lists/*_*
 
-ARG NODE_VERSION=24.4.1
+ARG NODE_VERSION=24.23.0
 RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && \
-    apt-get install -y --no-install-recommends nodejs && \
+    apt-get install -y --no-install-recommends "nodejs=${NODE_VERSION}-*" && \
     apt-get clean && rm -f /var/lib/apt/lists/*_*
 
 RUN corepack enable

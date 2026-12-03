@@ -86,7 +86,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         if: steps.verify.outputs.publish == 'true'
         with:
-          node-version: '24.4.1'
+          node-version-file: mise.toml
 
       - name: Install bridge build dependencies
         if: steps.verify.outputs.publish == 'true'

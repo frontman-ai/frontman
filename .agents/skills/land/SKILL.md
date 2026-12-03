@@ -92,8 +92,9 @@ verification for the resulting head.
 
 Use Make targets rather than yarn/npm scripts directly. Verify runtime
 requirements against current manifests and workflows, not executable presence
-alone. Current pins include Node 24.9.0 and Yarn 4.18.0 in `mise.toml`;
-`package.json` specifies Yarn 4.18.0. CI currently also uses Node 24.4.1.
+alone. Use the Node and Yarn versions in `mise.toml` for local builds.
+CI build jobs and the server Dockerfile must match the Node pin. Consumer
+compatibility jobs use their own Node matrices. `package.json` specifies the Yarn version.
 For server changes consult `mise.toml`, server manifests and nested instructions.
 Do not silently substitute an unsupported runtime or install system tools.
 
