@@ -60,7 +60,7 @@ type props = {
   variant?: Variant.t,
   size?: Size.t,
   ...BaseUi.Types.BaseUIComponentProps.t,
-  ...BaseUi.Types.NativeButtonProps.t,
+  nativeButton?: bool,
   focusableWhenDisabled?: bool,
 }
 
