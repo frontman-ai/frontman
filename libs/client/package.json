@@ -86,7 +86,7 @@
 		"@tiptap/extension-paragraph": "3.32.0",
 		"@tiptap/extension-placeholder": "3.32.0",
 		"@tiptap/extension-text": "3.32.2",
-		"@tiptap/extensions": "3.32.0",
+		"@tiptap/extensions": "3.32.2",
 		"@tiptap/pm": "3.32.0",
 		"@tiptap/react": "3.32.2",
 		"border-beam": "^1.4.1",
