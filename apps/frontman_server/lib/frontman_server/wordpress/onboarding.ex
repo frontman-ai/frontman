@@ -4,10 +4,8 @@ defmodule FrontmanServer.WordPress.Onboarding do
   def steps do
     [
       "Sign in to your WordPress Dashboard as an administrator. Click Plugins, then Add New Plugin. Search for Frontman - AI Website Editor. Click Install Now, then Activate.",
-      "In your WordPress Dashboard, find the menu on the left. Click Frontman.",
-      "Sign in to Frontman with the same account you connected to your AI assistant.",
-      "If you see Connect an AI assistant, click it. Otherwise, click the Settings gear, then General.",
-      "In General, click Enable MCP and connect.",
+      "Open Frontman in WordPress. Sign in with the Frontman account you use for your AI assistant.",
+      "Choose Connect your agent or open Settings → General. Review the permissions and connect your site.",
       "Return to your AI assistant and ask: Check my connected WordPress sites."
     ]
   end

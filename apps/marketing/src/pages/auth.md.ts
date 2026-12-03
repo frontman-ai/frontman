@@ -98,10 +98,8 @@ The MCP connection also requires HTTPS and permission to create WordPress Applic
 2. Open Frontman from the WordPress admin menu.
 3. Sign in with the same Frontman account used for the AI assistant.
 4. If a provider prompt appears, click Connect AI provider to open Settings.
-5. Open Settings, then General. The Connect your agent action also opens this section.
-6. Click Enable MCP and connect.
-7. Return to the AI assistant and call list_sites.
-8. Use a returned site ID as site_id for that site's tools.
+5. Choose Connect your agent or open Settings, then General. Review the permissions and connect your site.
+6. Return to the AI assistant and call list_sites. Pass the site's id as site_id when calling its tools.
 
 You do not need to connect an AI provider or enter a key for this WordPress MCP connection.
 The plugin creates a WordPress Application Password named Frontman MCP after the administrator requests the connection.

@@ -709,7 +709,7 @@ let rec next = (state: state, action) => {
     }
   | ConnectWordPress | FetchWordPressConnection | SetWordPressAccess(_) =>
     let operation = switch (action, state.wordPressConnectionStatus) {
-    | (ConnectWordPress, WordPressUnlinked) =>
+    | (ConnectWordPress, WordPressUnlinked(_)) =>
       Some((ApproveConnection, Client__State__Types.WordPressLinking))
     | (FetchWordPressConnection, _) =>
       Some((CheckConnection, Client__State__Types.WordPressChecking))
@@ -738,7 +738,7 @@ let rec next = (state: state, action) => {
     let mutationFinished = state.wordPressPendingMutation == Some(requestId)
     let status: Client__State__Types.wordPressConnectionStatus = switch result {
     | Ok({connected, enabled}) =>
-      connected ? WordPressLinked({enabled: enabled}) : WordPressUnlinked
+      connected ? WordPressLinked({enabled: enabled}) : WordPressUnlinked({enabled: enabled})
     | Error(WordPressRequestFailed(message)) => WordPressConnectionFailed(message)
     | Error(WordPressAuthRequired) =>
       WordPressConnectionFailed("Your Frontman session expired. Sign in again.")

@@ -10,10 +10,13 @@ $_SERVER['HTTP_HOST'] = 'frontman-multisite.example.test';
 $_SERVER['REQUEST_URI'] = '/';
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 require '/tmp/frontman-multisite/wp-load.php';
+require_once __DIR__ . '/RuntimeTestSupport.php';
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
 $result = activate_plugin( 'frontman-agentic-ai-editor/frontman.php', '', true );
 if ( is_wp_error( $result ) ) { throw new RuntimeException( $result->get_error_message() ); }
 frontman_init();
+frontman_runtime_same( null, get_site_option( 'frontman_mcp_enabled', null ), 'Network activation does not create a network MCP preference.' );
+frontman_runtime_same( null, get_option( 'frontman_mcp_enabled', null ), 'Network activation does not opt the main site into MCP.' );
 function multi_assert( bool $ok, string $message ): void { if ( ! $ok ) { throw new RuntimeException( $message ); } }
 multi_assert( is_multisite() && 1 === get_current_blog_id(), 'Multisite fixture not active' );
 $actor = wp_insert_user( [ 'user_login' => 'multi-actor', 'user_pass' => wp_generate_password(), 'role' => 'administrator' ] );

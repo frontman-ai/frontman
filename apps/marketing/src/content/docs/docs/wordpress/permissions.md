@@ -20,7 +20,7 @@ The [authentication reference](/auth.md#credential-boundaries-and-ai-provider-ac
 
 ## WordPress permissions
 
-The connection requires HTTPS, enabled MCP access, and an administrator account with Application Passwords available.
+The connection requires HTTPS, enabled MCP access, and an administrator account with Application Passwords available. First activation on an individual site enables the MCP endpoints, but does not link the site to a Frontman account or create a credential.
 The plugin creates an Application Password named **Frontman MCP** after the administrator requests the connection.
 
 This password has the WordPress user's broader REST permissions. It is not a tool-specific or read-only credential.
@@ -42,8 +42,7 @@ There is no plugin-wide one-click undo.
 
 ## Disable MCP access
 
-Open **Frontman** in WordPress, then **Settings → General**.
-For a saved, enabled connection, select **Disable MCP**.
+In the WordPress dashboard, open **Settings → Frontman**, uncheck **Allow MCP connections**, and save. You can do this even if the site has never been linked to Frontman. For a saved connection, you can also select **Disable MCP** in the Frontman editor under **Settings → General**.
 This blocks the plugin's MCP REST endpoints. It does not revoke the Application Password.
 
 The password can still authorize other REST requests permitted for the WordPress user.

@@ -41,6 +41,8 @@ Frontman requires:
 
 Frontman does not include a model credential. Your provider can apply its own usage limits and charges.
 
+Activating Frontman for the first time on an individual site enables its MCP endpoints. They accept requests authenticated with a WordPress administrator's Application Password. Activation does not create a password or link a Frontman account. To turn these endpoints off, go to **Settings → Frontman**, uncheck **Allow MCP connections**, and save. This does not revoke existing Application Passwords.
+
 == Common Tasks ==
 
 Use Frontman to:
