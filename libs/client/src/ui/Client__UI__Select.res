@@ -87,7 +87,7 @@ module Trigger = {
     ...BaseUi.Types.BaseUIComponentProps.t,
   }
 
-  let toBaseUiProps: triggerProps => BaseUi.Types.BaseUIComponentProps.t = %raw(`
+  let toBaseUiProps: triggerProps => BaseUi.Select.Trigger.props = %raw(`
     ({size, ...rest}) => rest
   `)
 

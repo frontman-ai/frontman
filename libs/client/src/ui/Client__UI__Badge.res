@@ -55,7 +55,7 @@ let make = (
   ~render=?,
   ~dataIcon: option<dataIcon>=?,
 ) => {
-  let props: BaseUi.Types.BaseUIComponentProps.t = {
+  let props: BaseUi.Types.DomProps.t = {
     ?id,
     ?style,
     ?onClick,
