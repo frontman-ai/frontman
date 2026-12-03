@@ -2554,7 +2554,7 @@ __metadata:
     "@types/react": "npm:^19.3.0"
     "@types/react-dom": "npm:^19.3.0"
     "@vitest/browser-playwright": "catalog:"
-    "@zumer/snapdom": "npm:^3.3.4"
+    "@zumer/snapdom": "npm:^3.7.0"
     babel-plugin-react-compiler: "npm:^1.0.0"
     border-beam: "npm:^1.4.1"
     diff: "npm:^9.0.0"
@@ -7323,10 +7323,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@zumer/snapdom@npm:^3.3.4":
-  version: 3.3.4
-  resolution: "@zumer/snapdom@npm:3.3.4"
-  checksum: 10c0/6f28eabf6395b1da6ab231150c1262fdf52e19b6eef9ee9a751611006d3c5f60f5a1d852688d280e0b9acaf627d59b2b77e5d025c801cefe021367ede1f6a532
+"@zumer/snapdom@npm:^3.7.0":
+  version: 3.7.0
+  resolution: "@zumer/snapdom@npm:3.7.0"
+  checksum: 10c0/5694878f151d98125736b39b4d6c117ec741abbade596bb3eba8542954b85bd58d574854ed60cab5530b5f87e147daa3a53f5a29bfb31fc7f42a188779b64fa7
   languageName: node
   linkType: hard
 
