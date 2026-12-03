@@ -2571,7 +2571,7 @@ __metadata:
     rescript-base-ui: "npm:^1.6.2"
     rescript-vitest: "catalog:"
     shadcn: "npm:^4.22.1"
-    streamdown: "npm:^2.7.0"
+    streamdown: "npm:^2.7.1"
     sury: "catalog:"
     sury-ppx: "catalog:"
     tailwind-merge: "npm:^3.7.0"
@@ -15435,9 +15435,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"streamdown@npm:^2.7.0":
-  version: 2.7.0
-  resolution: "streamdown@npm:2.7.0"
+"streamdown@npm:^2.7.1":
+  version: 2.7.1
+  resolution: "streamdown@npm:2.7.1"
   dependencies:
     clsx: "npm:^2.1.1"
     hast-util-to-jsx-runtime: "npm:^2.3.6"
@@ -15457,7 +15457,7 @@ __metadata:
   peerDependencies:
     react: ^18.0.0 || ^19.0.0
     react-dom: ^18.0.0 || ^19.0.0
-  checksum: 10c0/3d19d4109c06c8323730abb42931266faece0a912e20c439830eff64bd5ecc576245cb1dc0bfe7ccb6251ae39939e2a5e54d61e94feab2d96f02a8371011facf
+  checksum: 10c0/eed18307e83cd6075c368389ada7b940a306be2ec4566d497d1b6ad53a9e6ef431b38218bc54359728a18b5753605cdefeb56bc97be45aa18b779e47b1644e4c
   languageName: node
   linkType: hard
 
