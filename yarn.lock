@@ -2546,7 +2546,7 @@ __metadata:
     "@tiptap/extension-document": "npm:3.32.2"
     "@tiptap/extension-paragraph": "npm:3.32.0"
     "@tiptap/extension-placeholder": "npm:3.32.0"
-    "@tiptap/extension-text": "npm:3.32.0"
+    "@tiptap/extension-text": "npm:3.32.2"
     "@tiptap/extensions": "npm:3.32.0"
     "@tiptap/pm": "npm:3.32.0"
     "@tiptap/react": "npm:3.32.0"
@@ -6410,12 +6410,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tiptap/extension-text@npm:3.32.0":
-  version: 3.32.0
-  resolution: "@tiptap/extension-text@npm:3.32.0"
+"@tiptap/extension-text@npm:3.32.2":
+  version: 3.32.2
+  resolution: "@tiptap/extension-text@npm:3.32.2"
   peerDependencies:
-    "@tiptap/core": 3.32.0
-  checksum: 10c0/d3b7caf50d3f806b47a57f06ba96a4ab6e770a45e6098d9e04ca40f76206d7e5cd5c6e1b75ba962f73b3443ed5e4953c5e6b25365c344f4e671e94034bb4f3c9
+    "@tiptap/core": 3.32.2
+  checksum: 10c0/ac696025583a9a8645eed6417a6ae6b934d7ed29bf044fc9ee28a1560ef256cf5c023a35f215f45c10cc860970ec0263f6b2ceed7e2c63c7b582dc79cd5ce32a
   languageName: node
   linkType: hard
 
