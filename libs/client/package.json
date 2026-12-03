@@ -88,7 +88,7 @@
 		"@tiptap/extension-text": "3.32.0",
 		"@tiptap/extensions": "3.32.0",
 		"@tiptap/pm": "3.32.0",
-		"@tiptap/react": "3.32.0",
+		"@tiptap/react": "3.32.2",
 		"border-beam": "^1.4.1",
 		"diff": "^9.0.0"
 	},
