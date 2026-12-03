@@ -66,7 +66,7 @@
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1",
 		"rescript": "catalog:",
-		"rescript-base-ui": "^1.6.2",
+		"rescript-base-ui": "^1.8.2",
 		"rescript-vitest": "catalog:",
 		"shadcn": "^4.22.1",
 		"streamdown": "^2.7.1",

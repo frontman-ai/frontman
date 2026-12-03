@@ -2568,7 +2568,7 @@ __metadata:
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     rescript: "catalog:"
-    rescript-base-ui: "npm:^1.6.2"
+    rescript-base-ui: "npm:^1.8.2"
     rescript-vitest: "catalog:"
     shadcn: "npm:^4.22.1"
     streamdown: "npm:^2.7.1"
@@ -14268,17 +14268,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"rescript-base-ui@npm:^1.6.2":
-  version: 1.6.2
-  resolution: "rescript-base-ui@npm:1.6.2"
+"rescript-base-ui@npm:^1.8.2":
+  version: 1.8.2
+  resolution: "rescript-base-ui@npm:1.8.2"
   dependencies:
     react: "npm:19.2.4"
     react-dom: "npm:19.2.4"
     rescript: "npm:^12.3.0"
   peerDependencies:
-    "@base-ui/react": ^1.6.0
+    "@base-ui/react": ^1.8.0
     "@rescript/react": ^0.15.0
-  checksum: 10c0/219cd87ec97444b9e23a263a5799d67fedfb08ceb30de396e5b97b14457a6c1cbc4f7d0d261b4504cc1767bec8c7c5a5972abeff0fe465c3a62934f4eb1c5e54
+  checksum: 10c0/c930ac98f00ccb2cf310205142b4263b112aca75e4ff973a177be7037c9a812ec3a91747831569754ad0893bbc7480db4e219d0a488deec91f99a7a50930b465
   languageName: node
   linkType: hard
 
