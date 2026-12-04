@@ -17,7 +17,6 @@ let defaultState: state = {
   wordPressCredentialWarning: false,
   wordPressAssistantSetupSelected: false,
   wordPressAssistantArrival: false,
-  wordPressWarningReady: false,
   userProfile: None,
   settingsModalTab: None,
   billingStatus: Client__Billing.NotLoaded,

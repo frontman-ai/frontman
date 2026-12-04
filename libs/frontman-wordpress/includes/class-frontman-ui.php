@@ -256,21 +256,6 @@ class Frontman_UI {
 	<?php if ( $entrypoint_url ) : ?>
 	<span id="frontman-entrypoint-url" hidden><?php echo esc_url( $entrypoint_url ); ?></span>
 	<?php endif; ?>
-	<div id="frontman-warning-overlay" hidden>
-		<div id="frontman-warning-card" role="dialog" aria-modal="true" aria-labelledby="frontman-warning-title">
-			<div id="frontman-warning-heading">
-				<img src="<?php echo esc_url( $logo_url ); ?>" alt="" aria-hidden="true">
-				<h2 id="frontman-warning-title"><?php esc_html_e( 'Use Frontman Carefully', 'frontman-agentic-ai-editor' ); ?></h2>
-			</div>
-			<p><?php esc_html_e( 'Frontman for WordPress is production-ready. The agent can change real content, templates, styles, menus, widgets, and settings on your site.', 'frontman-agentic-ai-editor' ); ?></p>
-			<ul>
-				<li><?php esc_html_e( 'Make sure you have a current backup before using it on an important site.', 'frontman-agentic-ai-editor' ); ?></li>
-				<li><?php esc_html_e( 'Review each change carefully. The agent may not always do exactly what you intended.', 'frontman-agentic-ai-editor' ); ?></li>
-				<li><?php esc_html_e( 'Use a staging site for higher-risk changes.', 'frontman-agentic-ai-editor' ); ?></li>
-			</ul>
-			<button type="button" id="frontman-warning-dismiss"><?php esc_html_e( 'I Understand', 'frontman-agentic-ai-editor' ); ?></button>
-		</div>
-	</div>
 	<div id="root"></div>
 	<?php wp_print_scripts( [ self::PAGE_SCRIPT_HANDLE, self::CLIENT_SCRIPT_HANDLE ] ); ?>
 </body>

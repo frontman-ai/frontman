@@ -75,7 +75,6 @@ let make = () => {
   let providerSetupRequired = Client__State.useSelector(state =>
     Client__State.Selectors.providerSetupPromptRequired(state, framework)
   )
-  let wordPressWarningReady = Client__State.useSelector(state => state.wordPressWarningReady)
 
   let openSettingsProviders = () => Client__State.Actions.openSettingsModalOnProviders()
   let onConnectAssistant = switch framework {
@@ -83,12 +82,7 @@ let make = () => {
   | Nextjs | Vite | Astro => None
   }
 
-  let warningReady = switch framework {
-  | Wordpress => wordPressWarningReady
-  | Nextjs | Vite | Astro => true
-  }
-  let showProviderSetupModal =
-    warningReady && providerSetupRequired && !settingsOpen && billingCanStartTurn
+  let showProviderSetupModal = providerSetupRequired && !settingsOpen && billingCanStartTurn
 
   let handleSettingsOpenChange = (value: bool) => {
     switch value {

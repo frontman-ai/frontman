@@ -2,9 +2,8 @@
 
 $path = '/frontman-runtime/client.json';
 $client = json_decode( file_get_contents( $path ), true, 512, JSON_THROW_ON_ERROR );
-foreach ( [ 'origin', 'api' ] as $key ) {
-	frontman_runtime_assert( 1 === preg_match( '~^https://127\.0\.0\.1:\d+$~D', $client[ $key ] ), 'Client endpoints must be HTTPS loopback origins.' );
-}
+frontman_runtime_assert( 1 === preg_match( '~^https://127\.0\.0\.1:\d+$~D', $client['origin'] ), 'WordPress must use the loopback IP.' );
+frontman_runtime_assert( 1 === preg_match( '~^https://localhost:\d+$~D', $client['api'] ), 'Frontman must have its own loopback cookie host.' );
 update_option( 'siteurl', $client['origin'] );
 update_option( 'home', $client['origin'] );
 update_option( 'frontman_mcp_enabled', false );
@@ -17,8 +16,17 @@ $state = [
 		'domain' => '127.0.0.1', 'path' => '/', 'expires' => $expiry,
 		'httpOnly' => true, 'secure' => true, 'sameSite' => 'Lax',
 	] ],
-	'origins' => [ [ 'origin' => $client['origin'], 'localStorage' => [ [ 'name' => 'frontman:embeddedClientToken', 'value' => $client['token'] ] ] ] ],
+	'origins' => [],
 ];
+if ( isset( $client['hosted_session'] ) ) {
+	$state['cookies'][] = [
+		'name' => '_frontman_server_key', 'value' => $client['hosted_session'],
+		'domain' => 'localhost', 'path' => '/', 'expires' => $expiry,
+		'httpOnly' => true, 'secure' => true, 'sameSite' => 'None',
+	];
+} else {
+	$state['origins'][] = [ 'origin' => $client['origin'], 'localStorage' => [ [ 'name' => 'frontman:embeddedClientToken', 'value' => $client['token'] ] ] ];
+}
 frontman_runtime_assert( false !== file_put_contents( $path, wp_json_encode( $state ), LOCK_EX ), 'Could not save browser storage state.' );
 $code = "<?php\n";
 foreach ( [ 'FRONTMAN_HOST' => substr( $client['api'], 8 ), 'FRONTMAN_CLIENT_URL' => $client['origin'] . '/frontman-client/frontman.es.js', 'FRONTMAN_CLIENT_CSS' => $client['origin'] . '/frontman-client/frontman.css' ] as $name => $value ) {

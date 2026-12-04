@@ -135,16 +135,9 @@ let rec next = (state: state, action) => {
     | None => {...state, wordPressLoginRecovery: Some({loginUrl: loginUrl})}->StateReducer.update
     }
   | ReloadAfterWordPressLogin => state->StateReducer.update(~sideEffects=[ReloadFrontman])
-  | WordPressWarningCleared(signal) =>
-    switch state.connection {
-    | Some({connection: Ok(Some({lifetimeAbortController}))})
-      if signal === lifetimeAbortController.signal && !signal.aborted =>
-      {...state, wordPressWarningReady: true}->StateReducer.update
-    | _ => state->StateReducer.update
-    }
   | InitializeConnection(config) =>
     next(
-      {...state, connection: Some(Connection.initialState(config)), wordPressWarningReady: false},
+      {...state, connection: Some(Connection.initialState(config))},
       ConnectionAction(Initialize),
     )
   | ConnectionEvent({signal, action}) =>
@@ -170,21 +163,6 @@ let rec next = (state: state, action) => {
     | Some(previous) =>
       let (connection, effects) = Connection.next(previous, action)
       let updated = {...state, connection: Some(connection)}
-      let warningEffects = switch (
-        state.wordPressWarningReady,
-        connection.config.acp.clientInfo._meta->Option.flatMap(
-          Connection.frameworkFromClientInfoMeta,
-        ),
-        connection.connection,
-      ) {
-      | (false, Some("wordpress"), Ok(Some({lifetimeAbortController}))) =>
-        switch previous.connection {
-        | Ok(Some({lifetimeAbortController: oldController}))
-          if oldController === lifetimeAbortController => []
-        | _ => [ObserveWordPressWarning]
-        }
-      | _ => []
-      }
       let (updated, configEffects) = switch action {
       | SessionResultReceived({result: Ok((_, Some(configOptions)))}) if connection !== previous =>
         next(updated, ConfigOptionsReceived({configOptions: configOptions}))
@@ -192,10 +170,7 @@ let rec next = (state: state, action) => {
       }
       (
         updated,
-        Array.concat(
-          warningEffects,
-          Array.concat(configEffects, effects->Array.map(effect => ConnectionEffect(effect))),
-        ),
+        Array.concat(configEffects, effects->Array.map(effect => ConnectionEffect(effect))),
       )
     }
     switch (

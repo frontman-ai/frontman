@@ -262,7 +262,6 @@ type state = {
   wordPressCredentialWarning: bool,
   wordPressAssistantSetupSelected: bool,
   wordPressAssistantArrival: bool,
-  wordPressWarningReady: bool,
   userProfile: option<userProfile>,
   settingsModalTab: option<settingsTab>,
   billingStatus: Client__Billing.state,
