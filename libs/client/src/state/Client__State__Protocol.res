@@ -29,7 +29,6 @@ type rec action =
   | InitializeConnection(Connection.config)
   | WordPressAuthenticationRequired(option<string>)
   | ReloadAfterWordPressLogin
-  | WordPressWarningCleared(WebAPI.EventTypes.abortSignal)
   | OpenWordPressAssistantSetup
   | StartWordPressAssistantArrival
   | OpenFrontmanEditor(string)
@@ -144,7 +143,6 @@ type customProviderMutationRequest =
 type effect =
   | ReloadFrontman
   | NavigateFrontman(string)
-  | ObserveWordPressWarning
   | PersistSelectedModel(option<string>)
   | ConnectionEffect(Connection.effect)
   | CreateSession({taskId: string, input: promptInput})

@@ -573,12 +573,46 @@ defmodule FrontmanServerWeb.MCPSitesTest do
     BillingFixtures.subscription_for_scope_fixture(Scope.for_user(user))
     assert FrontmanServer.Providers.available_models(Scope.for_user(user)) == %{groups: []}
 
+    api = start_wordpress_browser_server(owner)
+    auth = embedded_client_auth(user, wordpress_origin())
+    prepare_wordpress_browser(api, %{token: auth.token})
+    run_wordpress_browser(api, "Client__WordPressBrowser")
+
+    assert [%{id: id}] = WordPress.list_sites(Scope.for_user(user))
+    assert {:ok, %{"tools" => [_ | _]}} = WordPress.catalog(Scope.for_user(user), id, 5_000)
+  end
+
+  @tag :wordpress_client
+  @tag skip: System.get_env("FRONTMAN_WP_RUNTIME_URL") == nil
+  @tag timeout: 180_000
+  test "WordPress-first sign-in does not claim another tab's assistant handoff", %{
+    conn: conn,
+    sandbox_owner: owner
+  } do
+    user = AccountsFixtures.user_fixture(%{email: "site-owner@example.test"})
+    scope = Scope.for_user(user)
+    {login, _stored_token} = AccountsFixtures.generate_user_magic_link_token(user)
+    signed_in = post(conn, ~p"/users/log-in", %{"user" => %{"token" => login}})
+    %{value: session} = Map.fetch!(signed_in.resp_cookies, "_frontman_server_key")
+
+    api = start_wordpress_browser_server(owner)
+    prepare_wordpress_browser(api, %{hosted_session: session})
+
+    passwords = wordpress_password_ids()
+    assert WordPress.list_sites(scope) == []
+    run_wordpress_browser(api, "Client__WordPressHandoffIsolation")
+    assert WordPress.list_sites(scope) == []
+    assert wordpress_password_ids() == passwords
+  end
+
+  defp wordpress_origin do
     %{scheme: scheme, host: host, port: port} =
       URI.parse(System.fetch_env!("FRONTMAN_WP_RUNTIME_URL"))
 
-    origin = "#{scheme}://#{host}:#{port}"
-    auth = embedded_client_auth(user, origin)
+    "#{scheme}://#{host}:#{port}"
+  end
 
+  defp start_wordpress_browser_server(owner) do
     server =
       start_supervised!(
         {Bandit,
@@ -591,38 +625,64 @@ defmodule FrontmanServerWeb.MCPSitesTest do
       )
 
     {:ok, {_, api_port}} = ThousandIsland.listener_info(server)
-    api = "https://127.0.0.1:#{api_port}"
+    api = "https://localhost:#{api_port}"
 
     assert {:error, %ArgumentError{}} =
              Req.get(api, plugins: [FrontmanServerWeb.WordPressRuntime])
 
+    api
+  end
+
+  defp prepare_wordpress_browser(api, credentials) do
     path = Path.join(System.fetch_env!("FRONTMAN_WP_RUNTIME_DIRECTORY"), "client.json")
 
     File.open!(path, [:write, :exclusive], fn file ->
       File.chmod!(path, 0o600)
 
-      IO.write(file, Jason.encode!(%{origin: origin, api: api, token: auth.token}))
+      IO.write(
+        file,
+        Jason.encode!(Map.merge(credentials, %{origin: wordpress_origin(), api: api}))
+      )
     end)
 
-    assert {_, 0} =
-             System.cmd(System.get_env("CONTAINER_RUNTIME", "docker"), [
-               "exec",
-               System.fetch_env!("FRONTMAN_WP_RUNTIME_CONTAINER"),
-               "php",
-               "/tmp/RunWordPressRuntimeTest.php",
-               "client-setup"
-             ])
+    on_exit(fn -> File.rm(path) end)
+    wordpress_php(["/tmp/RunWordPressRuntimeTest.php", "client-setup"])
+  end
 
+  defp wordpress_password_ids do
+    wordpress_php([
+      "-r",
+      ~S"""
+      require '/var/www/html/wp-load.php';
+      $passwords = WP_Application_Passwords::get_user_application_passwords(get_user_by('login', 'admin')->ID);
+      $ids = array_column($passwords, 'uuid');
+      sort($ids);
+      echo json_encode($ids, JSON_THROW_ON_ERROR);
+      """
+    ])
+    |> Jason.decode!()
+  end
+
+  defp wordpress_php(args) do
     {output, status} =
-      System.cmd("make", ["test", "TEST_FILTER=test/Client__WordPressBrowser.test.res.mjs"],
+      System.cmd(
+        System.get_env("CONTAINER_RUNTIME", "docker"),
+        ["exec", System.fetch_env!("FRONTMAN_WP_RUNTIME_CONTAINER"), "php" | args]
+      )
+
+    assert status == 0
+    output
+  end
+
+  defp run_wordpress_browser(api, suite) do
+    {output, status} =
+      System.cmd("make", ["test", "TEST_FILTER=test/#{suite}.test.res.mjs"],
         cd: Path.expand("../../../../libs/client", __DIR__),
         env: [{"FRONTMAN_WP_CLIENT_API", api}],
         stderr_to_stdout: true
       )
 
     assert status == 0, output
-    assert [%{id: id}] = WordPress.list_sites(Scope.for_user(user))
-    assert {:ok, %{"tools" => [_ | _]}} = WordPress.catalog(Scope.for_user(user), id, 5_000)
   end
 
   test "catalog union augments inputs and rejects conflicts" do

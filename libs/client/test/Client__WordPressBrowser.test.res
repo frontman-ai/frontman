@@ -197,12 +197,8 @@ testAsync(
           socket->closeSocket
         }
       })
-      let statusResponse = page->waitForResponse("**/api/wordpress/connections/status*")
       await page->goto(origin ++ "/index.php/frontman")
       let assistant = page->locator("button:text-is('Connect your agent')")
-      let _ = await statusResponse
-      t->expect(await assistant->count)->Expect.toBe(0)
-      await page->locator("#frontman-warning-dismiss")->click
       await assistant->waitFor
       await page->locator("button:focus:text-is('Connect your agent')")->waitFor
       await assistant->press("Tab")

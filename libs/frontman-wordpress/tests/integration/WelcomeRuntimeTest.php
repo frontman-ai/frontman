@@ -68,6 +68,7 @@ try {
 	foreach ( [ '' => '', '?frontman_intent=assistant' => 'assistant', '?frontman_intent=unknown' => '', '?frontman_intent[]=assistant' => '' ] as $query => $intent ) {
 		$response = frontman_runtime_http( 'GET', '/index.php/frontman' . $query, $admin_cookie, null, null, '', '', AUTH_COOKIE );
 		frontman_runtime_same( 200, $response['status'], 'Frontman page loads for an administrator.' );
+		frontman_runtime_assert( false === strpos( $response['body'], 'frontman-warning-overlay' ), 'Neither editor nor assistant setup renders a first-use acknowledgement.' );
 		frontman_runtime_assert( false !== strpos( $response['body'], 'data-frontman-intent="' . $intent . '"' ), 'Client config carries only recognized assistant intent.' );
 		$denied = frontman_runtime_http( 'GET', '/index.php/frontman' . $query, $subscriber_cookie, null, null, '', '', AUTH_COOKIE, false );
 		frontman_runtime_same( 302, $denied['status'], 'UI intent does not bypass WordPress authentication.' );

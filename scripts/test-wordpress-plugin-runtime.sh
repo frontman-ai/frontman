@@ -115,7 +115,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Frontman test CA' \
   -keyout "$BUILD_DIR/ca.key" -out "$BUILD_DIR/ca.crt" >/dev/null 2>&1
 openssl req -newkey rsa:2048 -nodes -subj '/CN=127.0.0.1' \
   -keyout "$BUILD_DIR/frontman-test.key" -out "$BUILD_DIR/frontman-test.csr" >/dev/null 2>&1
-printf 'subjectAltName=IP:127.0.0.1\n' > "$BUILD_DIR/extensions"
+printf 'subjectAltName=IP:127.0.0.1,DNS:localhost\n' > "$BUILD_DIR/extensions"
 openssl x509 -req -in "$BUILD_DIR/frontman-test.csr" -CA "$BUILD_DIR/ca.crt" \
   -CAkey "$BUILD_DIR/ca.key" -CAcreateserial -days 1 -extfile "$BUILD_DIR/extensions" \
   -out "$BUILD_DIR/frontman-test.crt" >/dev/null 2>&1
@@ -355,5 +355,6 @@ if [[ ${#PUBLISH[@]} -gt 0 && "$FIXTURE" != astra ]]; then
   export NODE_EXTRA_CA_CERTS="$BUILD_DIR/ca.crt"
   FRONTMAN_WP_RUNTIME_SPKI="$(openssl x509 -in "$BUILD_DIR/frontman-test.crt" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64 -A)"
   export FRONTMAN_WP_RUNTIME_SPKI
+  MIX_ENV=test make -C "$ROOT_DIR/apps/frontman_server" assets-build
   make -C "$ROOT_DIR/apps/frontman_server" test TEST_ARGS="test/frontman_server_web/mcp_sites_test.exs --only wordpress_client"
 fi
