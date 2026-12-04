@@ -89,14 +89,6 @@ testAsync(
       await assistant->reload
       await noSites->waitFor
       t->expect(assistant->pageUrl == pending.href)->Expect.toBe(true)
-
-      switch Process.env->Dict.get("FRONTMAN_WP_EVIDENCE_DIR") {
-      | None => ()
-      | Some(dir) =>
-        let _ = await Fs.Promises.mkdir(dir, {recursive: true})
-        await assistant->screenshot({path: `${dir}/assistant-pending.png`, fullPage: true})
-        await editor->screenshot({path: `${dir}/wordpress-first.png`, fullPage: true})
-      }
     }
     await verify()->Bindings__Test__Promise.finallyAsync(() => browser->close)
   },

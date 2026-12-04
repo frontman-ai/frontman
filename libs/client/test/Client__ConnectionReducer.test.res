@@ -345,6 +345,9 @@ describe("Connection Reducer", () => {
       t => {
         let waiting = withPhase(WaitingForAuthentication({loginUrl: loginUrl}))
         let (state, effects) = Reducer.reduce(waiting, RetryAuthentication)
+        t
+        ->expect(runtime(state).lifetimeAbortController)
+        ->Expect.toBe(runtime(waiting).lifetimeAbortController)
         t->expect(runtime(state).phase)->Expect.toEqual(Authenticating({loginUrl: loginUrl}))
         t->expect(Reducer.Selectors.getAuthRedirectUrl(state))->Expect.toBe(Some(loginUrl))
         t->expect(effectKinds(effects))->Expect.toEqual([#connectRuntime])
