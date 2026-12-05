@@ -2,7 +2,7 @@
 // the WordPress administrator's separate proof are both required on resume.
 const storageKey = "frontman:wordpress-launch"
 const launch = document.querySelector<HTMLAnchorElement>("#wordpress-launch")
-const resume = document.querySelector<HTMLFormElement>("#wordpress-resume")
+const resume = document.querySelector<HTMLFormElement>("#wordpress-resume, #wordpress-returned")
 
 if (launch?.dataset.marker) {
   try {

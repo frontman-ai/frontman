@@ -115,6 +115,8 @@ defmodule FrontmanServerWeb.Router do
     post("/wordpress/connect/launch", ConnectHandoffController, :launch, log: false)
     get("/wordpress/connect/resume", WordPressApprovalController, :resume, log: false)
     post("/wordpress/connect/resume", WordPressApprovalController, :authorize, log: false)
+    get("/wordpress/connect/returned", ConnectHandoffController, :returned, log: false)
+    post("/wordpress/connect/returned", ConnectHandoffController, :continue_return, log: false)
     post("/wordpress/connect/site", ConnectHandoffController, :select_site, log: false)
     get("/wordpress/connect/status", ConnectHandoffController, :status, log: false)
     post("/wordpress/connect/checkout", ConnectHandoffController, :checkout, log: false)
