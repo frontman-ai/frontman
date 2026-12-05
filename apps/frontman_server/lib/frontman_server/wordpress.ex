@@ -10,15 +10,34 @@ defmodule FrontmanServer.WordPress do
   alias FrontmanServer.Accounts.Scope
   alias FrontmanServer.Protocols.MCP.Schema
   alias FrontmanServer.{PublicURL, Repo}
-  alias FrontmanServer.WordPress.Connection
+  alias FrontmanServer.WordPress.{Connection, Installation}
 
   def list_sites(%Scope{} = scope) do
-    scope
-    |> Scope.user_id()
-    |> Connection.sites_for_user()
-    |> Repo.all()
-    |> Enum.map(fn site -> %{id: site.id, label: URI.parse(site.catalog_url).host} end)
+    Enum.map(owned_site_rows(scope), &site_summary/1)
   end
+
+  def list_setup_sites(%Scope{} = scope, nil), do: list_sites(scope)
+
+  def list_setup_sites(%Scope{} = scope, intended_base) do
+    sites = owned_site_rows(scope)
+
+    # Repeat saves for one installation must not create another setup choice.
+    case Enum.find(sites, &Installation.matches_catalog?(intended_base, &1.catalog_url)) do
+      nil -> []
+      site -> [site_summary(site)]
+    end
+  end
+
+  def setup_launch(input, action) when action in ["install", "open"] do
+    case Installation.from_input(input) do
+      {:ok, base} -> {:ok, base, Installation.dashboard_url(base, action)}
+      :error -> :error
+    end
+  end
+
+  def setup_launch(_input, _action), do: :error
+
+  defdelegate installation_base(url), to: Installation, as: :site_base
 
   def catalog(%Scope{} = scope, site_id, timeout) when timeout > 0 do
     request_site(scope, site_id, :get, nil, timeout)
@@ -136,6 +155,12 @@ defmodule FrontmanServer.WordPress do
   def connected?(%Scope{} = scope, catalog_url) when is_binary(catalog_url) do
     scope |> Scope.user_id() |> Connection.owned_catalog(catalog_url) |> Repo.exists?()
   end
+
+  defp owned_site_rows(scope) do
+    scope |> Scope.user_id() |> Connection.sites_for_user() |> Repo.all()
+  end
+
+  defp site_summary(site), do: %{id: site.id, label: URI.parse(site.catalog_url).host}
 
   defp validated_tools(%{"tools" => tools} = catalog, deadline) do
     defaults = %{"resultType" => "complete", "ttlMs" => 0, "cacheScope" => "private"}
