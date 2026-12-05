@@ -33,7 +33,7 @@ defmodule FrontmanServer.Billing.StripeClientTest do
         assert params["client_reference_id"] == user.id
         refute Map.has_key?(params, "customer_email")
         assert params["customer"] == "cus_existing"
-        assert params["subscription_data[trial_period_days]"] == "7"
+        assert params["subscription_data[trial_period_days]"] == "11"
         assert params["payment_method_collection"] == "always"
         assert params["subscription_data[metadata][user_id]"] == user.id
 
@@ -58,7 +58,7 @@ defmodule FrontmanServer.Billing.StripeClientTest do
                      "https://frontman.test/billing/stripe-return/success?session_id={CHECKOUT_SESSION_ID}",
                    cancel_url: "https://frontman.test/billing/stripe-return/cancel"
                  },
-                 trial_eligible: true
+                 trial_days: 11
                )
     end
   end
@@ -90,7 +90,7 @@ defmodule FrontmanServer.Billing.StripeClientTest do
                    success_url: "https://frontman.test/success",
                    cancel_url: "https://frontman.test/cancel"
                  },
-                 trial_eligible: false
+                 trial_days: 0
                )
     end
   end
@@ -154,7 +154,7 @@ defmodule FrontmanServer.Billing.StripeClientTest do
                    success_url: "https://frontman.test/success",
                    cancel_url: "https://frontman.test/cancel"
                  },
-                 trial_eligible: false
+                 trial_days: 0
                )
 
       assert {:error, {:stripe_error, 401, ^body, ["req_test123"]}} =
