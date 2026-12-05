@@ -35,9 +35,6 @@ defmodule FrontmanServerWeb.ConnectHandoff do
     end
   end
 
-  def same_tab_enabled?,
-    do: Application.get_env(:frontman_server, :wordpress_same_tab_setup, false)
-
   @doc """
   Reads a validated launch choice for the signed-in account's live assistant ref.
   `{:ok, nil}` means the account already had access at launch, not a grant of access.
@@ -45,8 +42,7 @@ defmodule FrontmanServerWeb.ConnectHandoff do
   @spec same_tab_plan(Plug.Conn.t(), String.t() | nil) ::
           {:ok, FrontmanServer.Billing.interval() | nil} | :error
   def same_tab_plan(conn, ref) do
-    with true <- same_tab_enabled?(),
-         {:ok, %{"user_id" => user_id, "ref" => ^ref}} when is_binary(user_id) <- pending(conn),
+    with {:ok, %{"user_id" => user_id, "ref" => ^ref}} when is_binary(user_id) <- pending(conn),
          {{^user_id, ^ref}, _site, {:same_tab, interval}} <- site_launch(conn) do
       {:ok, interval}
     else
@@ -65,7 +61,6 @@ defmodule FrontmanServerWeb.ConnectHandoff do
     end
   end
 
-  # Sessions created before the experiment contain only the journey and site.
   defp site_launch(conn) do
     case get_session(conn, :wordpress_setup_target) do
       {journey, site} -> {journey, site, :default}

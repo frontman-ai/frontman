@@ -1,11 +1,13 @@
 
 
 import "phoenix_html"
-import "./wordpress-approval"
+import {init as initWordPressSetupNavigation} from "@frontman-ai/frontman-client/src/FrontmanClient__WordPressSetupNavigation.res.mjs"
 import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/frontman_server"
 import topbar from "../vendor/topbar"
+
+initWordPressSetupNavigation()
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {

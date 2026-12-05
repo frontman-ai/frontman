@@ -9,16 +9,6 @@ defmodule FrontmanServerWeb.WordPressSameTabReturnTest do
   setup :setup_paper_tiger
 
   setup %{conn: conn} do
-    previous = Application.fetch_env(:frontman_server, :wordpress_same_tab_setup)
-    Application.put_env(:frontman_server, :wordpress_same_tab_setup, true)
-
-    on_exit(fn ->
-      case previous do
-        {:ok, flag} -> Application.put_env(:frontman_server, :wordpress_same_tab_setup, flag)
-        :error -> Application.delete_env(:frontman_server, :wordpress_same_tab_setup)
-      end
-    end)
-
     user = Accounts.user_fixture()
     started = conn |> log_in_user(user) |> get("/auth/mcp/workos?external_auth_id=same-tab-test")
     pending = get_session(started, :connect_handoff)

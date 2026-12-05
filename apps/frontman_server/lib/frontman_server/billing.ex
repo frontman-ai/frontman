@@ -32,7 +32,7 @@ defmodule FrontmanServer.Billing do
   @spec checkout_offers(Scope.t()) :: {:ok, [checkout_offer()]} | {:error, term()}
   def checkout_offers(%Scope{} = scope) do
     if Subscriptions.checkout_eligible?(scope) do
-      billing_client().checkout_offers(trial_eligible: trial_eligible?(scope))
+      billing_client().checkout_offers(trial_days: eligible_trial_days(scope))
     else
       {:ok, []}
     end
@@ -51,14 +51,16 @@ defmodule FrontmanServer.Billing do
   end
 
   defdelegate trial_eligible?(scope), to: Subscriptions
-  defdelegate start_checkout(scope, interval, return_urls), to: Subscriptions
   defdelegate upsert_subscription(scope, customer, attrs), to: Subscriptions
 
-  def start_checkout(%Scope{} = scope, interval, return_urls, trial_eligible: trial_eligible)
-      when is_map(return_urls) do
-    billing_client().start_checkout(Scope.user(scope), customer(scope), interval, return_urls,
-      trial_eligible: trial_eligible
-    )
+  def start_checkout(%Scope{} = scope, interval, return_urls) when is_map(return_urls) do
+    if Subscriptions.checkout_eligible?(scope) do
+      billing_client().start_checkout(Scope.user(scope), customer(scope), interval, return_urls,
+        trial_days: eligible_trial_days(scope)
+      )
+    else
+      {:error, :subscription_already_active}
+    end
   end
 
   @doc """
@@ -116,6 +118,10 @@ defmodule FrontmanServer.Billing do
     errors
     |> Keyword.get_values(:stripe_event_id)
     |> Enum.any?(fn {_message, opts} -> opts[:constraint] == :unique end)
+  end
+
+  defp eligible_trial_days(scope) do
+    if trial_eligible?(scope), do: trial_days(), else: 0
   end
 
   defp customer(scope) do
