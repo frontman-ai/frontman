@@ -84,7 +84,7 @@ try do
     for scenario <- cases do
       scripts =
         if scenario.name == "new-site",
-          do: ["onboarding.mjs", "installation-checkpoint.mts"],
+          do: ["onboarding.mjs", "installation-checkpoint.mjs"],
           else: ["onboarding.mjs"]
 
       for script <- scripts do
