@@ -1,15 +1,23 @@
 defmodule FrontmanServer.WordPress.SetupApprovalTest do
-  use FrontmanServer.DataCase, async: true
+  # The concurrency case commits real rows on independent connections.
+  use ExUnit.Case, async: false
 
   import Ecto.Changeset
   import FrontmanServer.Test.Fixtures.Accounts, only: [user_fixture: 0]
 
+  alias Ecto.Adapters.SQL.Sandbox
   alias FrontmanServer.Accounts.Scope
+  alias FrontmanServer.Repo
   alias FrontmanServer.WordPress
   alias FrontmanServer.WordPress.{Connection, SetupApproval}
 
   @site "https://127.0.0.1:8443/Blog"
   @invalid {:error, :invalid_approval}
+
+  setup tags do
+    unless tags[:unboxed], do: FrontmanServer.DataCase.setup_sandbox(tags)
+    :ok
+  end
 
   test "a valid-looking browser challenge does not attest to its installation" do
     scope = Scope.for_user(user_fixture())
@@ -76,6 +84,34 @@ defmodule FrontmanServer.WordPress.SetupApprovalTest do
     assert WordPress.list_sites(g.scope) == []
   end
 
+  test "only the right saved grant can continue to checkout, and only once" do
+    g = grant_fixture(user_fixture())
+    g.row |> change(continuation: "yearly") |> Repo.update!()
+    claim = &WordPress.consume_setup_return/4
+
+    assert {:ok, %{status: :pending, continuation: "checkout"}} =
+             WordPress.inspect_setup_approval(g.request, @site, g.verifier)
+
+    assert claim.(g.scope, g.attempt, @site, "yearly") == @invalid
+    assert {:ok, _id} = finish(g)
+
+    for {scope, attempt, site, choice} <- [
+          {Scope.for_user(user_fixture()), g.attempt, @site, "yearly"},
+          {g.scope, Ecto.UUID.generate(), @site, "yearly"},
+          {g.scope, g.attempt, @site <> "/other", "yearly"},
+          {g.scope, g.attempt, @site, "monthly"}
+        ] do
+      assert claim.(scope, attempt, site, choice) == @invalid
+    end
+
+    assert claim.(g.scope, g.attempt, @site, "yearly") == :ok
+    assert claim.(g.scope, g.attempt, @site, "yearly") == @invalid
+
+    # Back in the WordPress page still offers a way forward, never another automatic checkout.
+    assert {:ok, %{status: :approved, continuation: "assistant"}} =
+             WordPress.inspect_setup_approval(g.request, @site, g.verifier)
+  end
+
   test "revocation is scoped, and losing a race to revocation or expiry cannot save a site" do
     user = user_fixture()
     g = grant_fixture(user)
@@ -90,6 +126,69 @@ defmodule FrontmanServer.WordPress.SetupApprovalTest do
     assert WordPress.inspect_setup_approval(g.request, @site, g.verifier) == @invalid
     assert finish(g) == @invalid
     assert WordPress.list_sites(g.scope) == []
+  end
+
+  @tag :unboxed
+  test "competing catalog results commit one connection; lost responses can replay only that payload" do
+    Sandbox.unboxed_run(Repo, fn ->
+      user = user_fixture()
+
+      try do
+        g = grant_fixture(user)
+        parent = self()
+
+        contenders =
+          for _ <- 1..2 do
+            Task.async(fn ->
+              Sandbox.unboxed_run(Repo, fn ->
+                send(parent, {:ready, self()})
+
+                receive do
+                  :finish -> finish(g)
+                after
+                  5_000 -> raise "Timed out waiting for the competing approval."
+                end
+              end)
+            end)
+          end
+
+        for _ <- contenders, do: assert_receive({:ready, _}, 5_000)
+        Enum.each(contenders, &send(&1.pid, :finish))
+        assert [{:ok, id}, {:ok, id}] = Enum.map(contenders, &Task.await(&1, 5_000))
+        assert [%{id: ^id}] = WordPress.list_sites(g.scope)
+
+        assert {:ok, %{status: :approved}} =
+                 WordPress.inspect_setup_approval(g.request, @site, g.verifier)
+
+        assert WordPress.approve_setup_site(g.request, @site, g.verifier, g.attrs) == {:ok, id}
+
+        # A late failed catalog response cannot undo or deny an already committed save.
+        assert finish(g, {:error, :connection_failed}) == {:ok, id}
+
+        assert WordPress.approve_setup_site(
+                 g.request,
+                 @site,
+                 g.verifier,
+                 Map.put(g.attrs, "password", secret())
+               ) ==
+                 @invalid
+
+        assert :ok = WordPress.revoke_setup_approval(g.scope, g.attempt)
+
+        assert WordPress.begin_setup_approval(
+                 g.scope,
+                 g.attempt,
+                 @site,
+                 secret(),
+                 g.row.expires_at
+               ) ==
+                 @invalid
+
+        assert [%{id: ^id}] = WordPress.list_sites(g.scope)
+      after
+        Repo.delete!(user)
+      end
+    end)
   end
 
   # Seed the durable state directly so these DB/race tests don't need a running WP

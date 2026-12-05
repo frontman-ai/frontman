@@ -45,22 +45,38 @@ defmodule FrontmanServer.WordPress do
   not browser assertions. WordPress must confirm the S256 challenge at that installation.
   Reissuing rotates a pending request; a consumed attempt cannot be reissued.
   """
-  def begin_setup_approval(scope, attempt, site, challenge, deadline) do
+  def begin_setup_approval(scope, attempt, site, challenge, deadline, continuation \\ nil) do
     SetupApproval.begin(
       scope,
       attempt,
       site,
       challenge,
       deadline,
+      continuation,
       &site_proves_challenge?/2
     )
   end
 
   defdelegate revoke_setup_approval(scope, attempt), to: SetupApproval, as: :revoke
 
+  defdelegate consume_setup_return(scope, attempt, site, choice),
+    to: SetupApproval,
+    as: :consume_return
+
   def inspect_setup_approval(request, site, verifier) do
     with {:ok, approval} <- SetupApproval.authenticate(request, site, verifier) do
-      {:ok, %{email: approval.user.email, status: SetupApproval.status(approval)}}
+      details = %{email: approval.user.email, status: SetupApproval.status(approval)}
+
+      case approval.continuation do
+        interval when interval in ["monthly", "yearly"] ->
+          {:ok, Map.put(details, :continuation, "checkout")}
+
+        state when state in ["assistant", "returned"] ->
+          {:ok, Map.put(details, :continuation, "assistant")}
+
+        nil ->
+          {:ok, details}
+      end
     end
   end
 
