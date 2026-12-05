@@ -1,0 +1,138 @@
+defmodule FrontmanServer.WordPress.SetupApprovalTest do
+  use FrontmanServer.DataCase, async: true
+
+  import Ecto.Changeset
+  import FrontmanServer.Test.Fixtures.Accounts, only: [user_fixture: 0]
+
+  alias FrontmanServer.Accounts.Scope
+  alias FrontmanServer.WordPress
+  alias FrontmanServer.WordPress.{Connection, SetupApproval}
+
+  @site "https://127.0.0.1:8443/Blog"
+  @invalid {:error, :invalid_approval}
+
+  test "a valid-looking browser challenge does not attest to its installation" do
+    scope = Scope.for_user(user_fixture())
+    attempt = Ecto.UUID.generate()
+    challenge = secret()
+    deadline = System.system_time(:second) + 600
+
+    for {caller, site, proof, expires} <- [
+          {nil, @site, challenge, deadline},
+          {scope, @site <> "/wp-admin", challenge, deadline},
+          {scope, @site, "unexpected", deadline},
+          {scope, @site, challenge, deadline - 600},
+          # PublicURL denies the real loopback destination, rather than trusting its caller.
+          {scope, @site, challenge, deadline}
+        ] do
+      assert WordPress.begin_setup_approval(caller, attempt, site, proof, expires) == @invalid
+    end
+
+    refute Repo.get(SetupApproval, :crypto.hash(:sha256, attempt))
+  end
+
+  test "inspection and approval require the verifier, live request and exact installation" do
+    g = grant_fixture(user_fixture())
+    expected = {:ok, %{email: g.scope.user.email, status: :pending}}
+    assert WordPress.inspect_setup_approval(g.request, @site <> "/", g.verifier) == expected
+
+    for {request, site, verifier} <- [
+          {g.request, @site, nil},
+          {g.request, @site, secret()},
+          {g.request, @site, Base.url_encode64(g.row.challenge, padding: false)},
+          {secret(), @site, g.verifier},
+          {g.request, @site <> "/shop", g.verifier},
+          {g.request, @site <> "/wp-admin", g.verifier},
+          {g.request, "https://127.0.0.1/Blog", g.verifier}
+        ] do
+      assert WordPress.inspect_setup_approval(request, site, verifier) == @invalid
+      assert WordPress.approve_setup_site(request, site, verifier, g.attrs) == @invalid
+    end
+
+    for {field, value} <- [
+          {"catalog_url", @site <> "/shop/wp-json/frontman/v1/tools"},
+          {"call_url", @site <> "/shop/wp-json/frontman/v1/tools/call"},
+          {"call_url", "https://another.example/Blog/wp-json/frontman/v1/tools/call"},
+          {"call_url", @site <> "/?rest_route=/other&rest_route=/frontman/v1/tools/call"},
+          {"call_url", g.attrs["catalog_url"]}
+        ] do
+      attrs = Map.put(g.attrs, field, value)
+      assert WordPress.approve_setup_site(g.request, @site, g.verifier, attrs) == @invalid
+    end
+
+    assert WordPress.list_sites(g.scope) == []
+    assert WordPress.inspect_setup_approval(g.request, @site, g.verifier) == expected
+  end
+
+  test "a definitive catalog rejection invalidates the grant before authorizing credential cleanup" do
+    g = grant_fixture(user_fixture())
+
+    assert WordPress.approve_setup_site(g.request, @site, g.verifier, g.attrs) ==
+             {:error, :connection_failed}
+
+    assert WordPress.inspect_setup_approval(g.request, @site, g.verifier) == @invalid
+    assert WordPress.approve_setup_site(g.request, @site, g.verifier, g.attrs) == @invalid
+    assert finish(g) == @invalid
+    assert WordPress.list_sites(g.scope) == []
+  end
+
+  test "revocation is scoped, and losing a race to revocation or expiry cannot save a site" do
+    user = user_fixture()
+    g = grant_fixture(user)
+    assert :ok = WordPress.revoke_setup_approval(Scope.for_user(user_fixture()), g.attempt)
+    assert {:ok, _} = WordPress.inspect_setup_approval(g.request, @site, g.verifier)
+    assert :ok = WordPress.revoke_setup_approval(g.scope, g.attempt)
+    assert WordPress.inspect_setup_approval(g.request, @site, g.verifier) == @invalid
+    assert finish(g) == @invalid
+
+    g = grant_fixture(user)
+    g.row |> change(expires_at: System.system_time(:second)) |> Repo.update!()
+    assert WordPress.inspect_setup_approval(g.request, @site, g.verifier) == @invalid
+    assert finish(g) == @invalid
+    assert WordPress.list_sites(g.scope) == []
+  end
+
+  # Seed the durable state directly so these DB/race tests don't need a running WP
+  # or a stand-in HTTP server. The real plugin/browser tests exercise the site proof.
+  defp grant_fixture(user) do
+    request = secret()
+    verifier = secret()
+    attempt = Ecto.UUID.generate()
+
+    row =
+      Repo.insert!(%SetupApproval{
+        attempt_hash: :crypto.hash(:sha256, attempt),
+        user_id: user.id,
+        site: @site,
+        request_hash: :crypto.hash(:sha256, request),
+        challenge: :crypto.hash(:sha256, verifier),
+        expires_at: System.system_time(:second) + 600
+      })
+
+    attrs = %{
+      "catalog_url" => @site <> "/?rest_route=/frontman/v1/tools",
+      "call_url" => @site <> "/index.php?rest_route=%2Ffrontman%2Fv1%2Ftools%2Fcall",
+      "username" => "test",
+      "password" => secret(),
+      "user_id" => Ecto.UUID.generate()
+    }
+
+    %{
+      scope: Scope.for_user(user),
+      request: request,
+      verifier: verifier,
+      attempt: attempt,
+      row: row,
+      attrs: attrs
+    }
+  end
+
+  defp finish(g, result \\ :validated) do
+    changeset = Connection.changeset(%Connection{user_id: Scope.user_id(g.scope)}, g.attrs)
+    receipt = SetupApproval.receipt(g.verifier, apply_changes(changeset))
+    candidate = if result == :validated, do: {:ok, changeset}, else: result
+    SetupApproval.finish(g.row, receipt, candidate)
+  end
+
+  defp secret, do: Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
+end

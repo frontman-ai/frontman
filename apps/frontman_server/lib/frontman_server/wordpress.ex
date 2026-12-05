@@ -10,7 +10,7 @@ defmodule FrontmanServer.WordPress do
   alias FrontmanServer.Accounts.Scope
   alias FrontmanServer.Protocols.MCP.Schema
   alias FrontmanServer.{PublicURL, Repo}
-  alias FrontmanServer.WordPress.{Connection, Installation}
+  alias FrontmanServer.WordPress.{Connection, Installation, SetupApproval}
 
   def list_sites(%Scope{} = scope) do
     Enum.map(owned_site_rows(scope), &site_summary/1)
@@ -38,6 +38,64 @@ defmodule FrontmanServer.WordPress do
   def setup_launch(_input, _action), do: :error
 
   defdelegate installation_base(url), to: Installation, as: :site_base
+
+  @doc """
+  Exchanges a signed-in, CSRF-checked handoff attempt for an opaque WP approval request.
+  The caller supplies its session's attempt, canonical launch site and Unix deadline,
+  not browser assertions. WordPress must confirm the S256 challenge at that installation.
+  Reissuing rotates a pending request; a consumed attempt cannot be reissued.
+  """
+  def begin_setup_approval(scope, attempt, site, challenge, deadline) do
+    SetupApproval.begin(
+      scope,
+      attempt,
+      site,
+      challenge,
+      deadline,
+      &site_proves_challenge?/2
+    )
+  end
+
+  defdelegate revoke_setup_approval(scope, attempt), to: SetupApproval, as: :revoke
+
+  def inspect_setup_approval(request, site, verifier) do
+    with {:ok, approval} <- SetupApproval.authenticate(request, site, verifier) do
+      {:ok, %{email: approval.user.email, status: SetupApproval.status(approval)}}
+    end
+  end
+
+  @doc """
+  Pairs only the installation and user named in the approval. A successful retry returns
+  the original connection ID. `:connection_failed` means the catalog failed validation and
+  the pending grant was atomically rejected. Only then can WP revoke its new password;
+  a stale request or an ambiguous delivery does not establish that the password is unused.
+  """
+  def approve_setup_site(
+        request,
+        site,
+        verifier,
+        %{"catalog_url" => catalog, "call_url" => call} = attrs
+      ) do
+    with {:ok, approval} <- SetupApproval.authenticate(request, site, verifier),
+         true <- Installation.matches_catalog?(approval.site, catalog),
+         true <- Installation.matches_call?(approval.site, call),
+         {:ok, changeset} <- connection_changeset(Scope.for_user(approval.user), attrs) do
+      connection = Ecto.Changeset.apply_changes(changeset)
+      receipt = SetupApproval.receipt(verifier, connection)
+
+      candidate =
+        case SetupApproval.status(approval) do
+          :approved -> {:error, :invalid_approval}
+          :pending -> validate_catalog(changeset)
+        end
+
+      SetupApproval.finish(approval, receipt, candidate)
+    else
+      _ -> {:error, :invalid_approval}
+    end
+  end
+
+  def approve_setup_site(_request, _site, _verifier, _attrs), do: {:error, :invalid_approval}
 
   def catalog(%Scope{} = scope, site_id, timeout) when timeout > 0 do
     request_site(scope, site_id, :get, nil, timeout)
@@ -121,39 +179,67 @@ defmodule FrontmanServer.WordPress do
     request_site(scope, site_id, :post, %{name: name, arguments: arguments}, 15_000)
   end
 
-  def connect(%Scope{} = scope, %{
-        "catalog_url" => catalog_url,
-        "call_url" => call_url,
-        "username" => username,
-        "password" => password
-      })
-      when is_binary(catalog_url) and is_binary(call_url) and is_binary(username) and
-             is_binary(password) and byte_size(catalog_url) <= 2048 and
-             byte_size(call_url) <= 2048 and byte_size(username) in 1..255 and
-             byte_size(password) in 1..256 do
-    with {:ok, origin} <- origin(catalog_url),
-         {:ok, ^origin} <- origin(call_url),
-         {:ok, %{"tools" => tools}} when is_list(tools) <-
-           request(catalog_url, username, password, :get, nil),
-         {:ok, connection} <-
-           %Connection{user_id: Scope.user_id(scope)}
-           |> Connection.changeset(%{
-             catalog_url: catalog_url,
-             call_url: call_url,
-             username: username,
-             password: password
-           })
-           |> Repo.insert() do
+  def connect(%Scope{} = scope, params) do
+    with {:ok, changeset} <- connection_changeset(scope, params),
+         {:ok, validated} <- validate_catalog(changeset),
+         {:ok, connection} <- Repo.insert(validated, log: false) do
       {:ok, connection.id}
     else
       _ -> {:error, :connection_failed}
     end
   end
 
-  def connect(%Scope{}, _params), do: {:error, :connection_failed}
-
   def connected?(%Scope{} = scope, catalog_url) when is_binary(catalog_url) do
     scope |> Scope.user_id() |> Connection.owned_catalog(catalog_url) |> Repo.exists?()
+  end
+
+  defp connection_changeset(
+         %Scope{} = scope,
+         %{
+           "catalog_url" => catalog_url,
+           "call_url" => call_url,
+           "username" => username,
+           "password" => password
+         } = params
+       )
+       when is_binary(catalog_url) and is_binary(call_url) and is_binary(username) and
+              is_binary(password) and byte_size(catalog_url) <= 2048 and
+              byte_size(call_url) <= 2048 and byte_size(username) in 1..255 and
+              byte_size(password) in 1..256 do
+    with {:ok, origin} <- origin(catalog_url),
+         {:ok, ^origin} <- origin(call_url),
+         %{valid?: true} = changeset <-
+           Connection.changeset(
+             %Connection{user_id: Scope.user_id(scope)},
+             Map.take(params, ~w[catalog_url call_url username password])
+           ) do
+      {:ok, changeset}
+    else
+      _ -> {:error, :connection_failed}
+    end
+  end
+
+  defp connection_changeset(%Scope{}, _params), do: {:error, :connection_failed}
+
+  defp validate_catalog(changeset) do
+    connection = Ecto.Changeset.apply_changes(changeset)
+
+    case request_connection(connection, :get, nil, 15_000) do
+      {:ok, %{"tools" => tools}} when is_list(tools) -> {:ok, changeset}
+      _ -> {:error, :connection_failed}
+    end
+  end
+
+  defp site_proves_challenge?(site, challenge) do
+    url =
+      site <>
+        "/index.php?" <>
+        URI.encode_query(%{"rest_route" => "/frontman/v1/setup-proof/" <> challenge})
+
+    match?(
+      {:ok, %{"challenge" => ^challenge}},
+      request_json(:setup_proof, [method: :get, url: url], 3_000, 1024)
+    )
   end
 
   defp owned_site_rows(scope) do
@@ -246,34 +332,40 @@ defmodule FrontmanServer.WordPress do
     end
   end
 
-  defp request(url, username, password, method, body, timeout \\ 15_000) do
+  defp request(url, username, password, method, body, timeout) do
+    kind = if method == :get, do: :catalog, else: :call
+    options = [method: method, url: url, auth: {:basic, "#{username}:#{password}"}, json: body]
+    request_json(kind, options, timeout, 1_000_000)
+  end
+
+  defp request_json(kind, options, timeout, max_bytes) do
     started = System.monotonic_time(:millisecond)
     client = Req.new(Application.get_env(:frontman_server, __MODULE__, plugins: [PublicURL]))
 
     task =
       Task.async(fn ->
-        Req.request(client,
-          method: method,
-          url: url,
-          auth: {:basic, "#{username}:#{password}"},
-          json: body,
-          redirect: false,
-          retry: false,
-          receive_timeout: min(timeout, 10_000),
-          decode_body: false,
-          into: fn {:data, data}, {req, resp} ->
-            case byte_size(resp.body) + byte_size(data) <= 1_000_000 do
-              true -> {:cont, {req, %{resp | body: resp.body <> data}}}
-              false -> {:halt, {req, %{resp | status: 0, body: ""}}}
-            end
-          end
+        Req.request(
+          client,
+          options ++
+            [
+              redirect: false,
+              retry: false,
+              receive_timeout: min(timeout, 10_000),
+              decode_body: false,
+              into: fn {:data, data}, {req, resp} ->
+                case byte_size(resp.body) + byte_size(data) <= max_bytes do
+                  true -> {:cont, {req, %{resp | body: resp.body <> data}}}
+                  false -> {:halt, {req, %{resp | status: 0, body: ""}}}
+                end
+              end
+            ]
         )
       end)
 
     {result, outcome, status} =
       request_result(Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill))
 
-    request_event(method, outcome, status, started)
+    request_event(kind, outcome, status, started)
     result
   end
 
@@ -295,9 +387,7 @@ defmodule FrontmanServer.WordPress do
   defp request_failure(nil), do: :timeout
   defp request_failure(_), do: :task_exit
 
-  defp request_event(method, outcome, status, started) do
-    kind = if method == :get, do: :catalog, else: :call
-
+  defp request_event(kind, outcome, status, started) do
     :telemetry.execute(
       [:frontman_server, :wordpress, kind, :stop],
       %{duration_ms: max(System.monotonic_time(:millisecond) - started, 0), status_code: status},
