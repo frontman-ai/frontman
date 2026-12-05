@@ -41,8 +41,7 @@ defmodule FrontmanServerWeb.BillingControllerTest do
 
       assert json_response(conn, 200) == %{"url" => "https://checkout.stripe.test/session"}
 
-      assert_received {:start_checkout, checkout_user, nil, interval, urls,
-                       [trial_eligible: true]}
+      assert_received {:start_checkout, checkout_user, nil, interval, urls, [trial_days: 7]}
 
       assert checkout_user.id == user.id
       assert to_string(interval) == @interval

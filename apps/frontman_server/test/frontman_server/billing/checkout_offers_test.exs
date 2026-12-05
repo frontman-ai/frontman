@@ -33,8 +33,7 @@ defmodule FrontmanServer.Billing.CheckoutOffersTest do
       trial_end: ~U[2026-01-08 00:00:00Z]
     })
 
-    assert {:ok, offers} = Billing.checkout_offers(scope)
-    assert Enum.all?(offers, &(&1.trial_days == 0))
+    assert {:ok, [%{trial_days: 0}, %{trial_days: 0}]} = Billing.checkout_offers(scope)
   end
 
   test "formats actual non-dollar and zero-decimal prices" do
@@ -43,12 +42,25 @@ defmodule FrontmanServer.Billing.CheckoutOffersTest do
     assert monthly.label == "JPY 1234 / month"
   end
 
-  test "preserves fractional currency units and configured trial length" do
+  test "checkout uses the configured trial length shown with the price" do
+    scope = Accounts.user_scope_fixture()
     configure_monthly_price("price_offer_eur", "eur", 1234)
     configure_stripe(trial_days: 14)
-    assert {:ok, [monthly, _yearly]} = Billing.checkout_offers(Accounts.user_scope_fixture())
+
+    assert {:ok, [monthly, _yearly]} = Billing.checkout_offers(scope)
     assert monthly.label == "EUR 12.34 / month"
     assert monthly.trial_days == 14
+
+    assert {:ok, _checkout} =
+             Billing.start_checkout(scope, :monthly, %{
+               success_url: "https://frontman.test/success",
+               cancel_url: "https://frontman.test/cancel"
+             })
+
+    assert [%{params: params}] =
+             PaperTiger.Test.requests(method: :post, path: "/v1/checkout/sessions")
+
+    assert params["subscription_data"]["trial_period_days"] == "14"
   end
 
   test "returns an error for a missing configured price rather than partial offers" do
