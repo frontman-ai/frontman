@@ -48,6 +48,15 @@ try {
     page.context().waitForEvent("request", r => r.url().startsWith("https://studio.example/blog/wp-admin/")),
     page.getByRole("button", {name: "Install Frontman", exact: true}).click(),
   ]);
+  // A different tab can have the same login and site, but cannot take over the launched tab's approval.
+  const unrelated = await context.newPage();
+  const resume = new URL("/wordpress/connect/resume", base);
+  resume.searchParams.set("site", "https://studio.example/blog");
+  resume.searchParams.set("challenge", "a".repeat(43));
+  await unrelated.goto(resume.href);
+  await unrelated.getByRole("link", {name: "Go to Frontman setup"}).waitFor();
+  assert.equal(await unrelated.locator("#wordpress-resume input[name=marker]").inputValue(), "");
+  await unrelated.close();
   await popup.close();
   await page.getByRole("heading", {name: "Finish connecting studio.example/blog"}).waitFor();
   assert.equal(await page.locator("#checkout-plan").count(), 0);

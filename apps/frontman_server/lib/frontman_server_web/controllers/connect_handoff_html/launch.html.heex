@@ -1,0 +1,12 @@
+<Layouts.app flash={@flash} current_scope={@current_scope} focused>
+  <Layouts.connection title="Opening WordPress" step={2}>
+    <:intro>Open WordPress in this tab to connect the site.</:intro>
+    <a
+      id="wordpress-launch"
+      data-marker={@marker}
+      href={@destination}
+      rel="noreferrer"
+      class={Layouts.connection_button_class()}
+    >Continue to WordPress</a>
+  </Layouts.connection>
+</Layouts.app>
