@@ -47,6 +47,7 @@ defmodule FrontmanServerWeb.UserAuth do
 
     conn
     |> create_or_extend_session(user, params)
+    |> FrontmanServerWeb.ConnectHandoff.restore_site_launch(conn, user.id)
     |> put_session(:connect_handoff, pending_connect_handoff)
     |> complete_login(user, user_return_to)
   end
@@ -136,6 +137,7 @@ defmodule FrontmanServerWeb.UserAuth do
     end
 
     conn
+    |> FrontmanServerWeb.ConnectHandoff.revoke_site_approval()
     |> renew_session(nil)
     |> delete_resp_cookie(@remember_me_cookie)
   end

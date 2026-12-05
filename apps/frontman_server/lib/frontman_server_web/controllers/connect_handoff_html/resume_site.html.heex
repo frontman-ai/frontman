@@ -1,0 +1,23 @@
+<Layouts.app flash={@flash} current_scope={@current_scope} focused>
+  <Layouts.connection title="Continue assistant setup" step={2}>
+    <:intro>Use the WordPress tab opened by your assistant’s setup page.</:intro>
+    <.form
+      :if={@form}
+      for={@form}
+      id="wordpress-resume"
+      action={~p"/wordpress/connect/resume"}
+      method="post"
+    >
+      <input type="hidden" name="site" value={@form[:site].value} />
+      <input type="hidden" name="challenge" value={@form[:challenge].value} />
+      <input type="hidden" name="marker" />
+    </.form>
+    <div id="wordpress-resume-recovery" class="space-y-4">
+      <p>
+        If the approval screen does not open, restart the connection from your AI assistant and open WordPress from that setup page.
+      </p>
+      <p>To use the editor instead, go back to WordPress and choose Open Frontman.</p>
+      <a href={~p"/wordpress/connect"} class={Layouts.connection_button_class()}>Go to Frontman setup</a>
+    </div>
+  </Layouts.connection>
+</Layouts.app>
