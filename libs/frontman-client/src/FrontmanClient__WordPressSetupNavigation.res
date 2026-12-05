@@ -3,6 +3,7 @@ open WebAPI
 let storageKey = "frontman:wordpress-launch"
 let find = selector => DomGlobal.document->Document.querySelector(selector)->Null.toOption
 
+@live
 let init = () => {
   switch find("a#wordpress-launch[data-marker]:not([data-marker=''])") {
   | Some(link) =>
