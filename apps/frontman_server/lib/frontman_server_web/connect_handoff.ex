@@ -10,6 +10,23 @@ defmodule FrontmanServerWeb.ConnectHandoff do
   def setup(_sites, _selected, {:inactive, _}), do: {:access, :subscription_inactive}
   def setup(_sites, _selected, {:allowed, _}), do: {:return_to_assistant, :none}
 
+  def intended_site(conn, ref) do
+    journey = journey_key(conn, ref)
+
+    case get_session(conn, :wordpress_setup_target) do
+      {^journey, site} -> site
+      _ -> nil
+    end
+  end
+
+  def put_intended_site(conn, ref, site) do
+    put_session(conn, :wordpress_setup_target, {journey_key(conn, ref), site})
+  end
+
+  def clear_intended_site(conn), do: delete_session(conn, :wordpress_setup_target)
+
+  defp journey_key(conn, ref), do: {conn.assigns.current_scope.user.id, ref || ""}
+
   def call(conn, _opts) do
     assistant_connection =
       case conn.assigns[:embedded_request] do
