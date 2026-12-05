@@ -37,7 +37,7 @@ defmodule FrontmanServerWeb.BillingJSON do
       pretrial_runs_remaining: remaining,
       has_billing_customer: if(subscription, do: true, else: Billing.has_customer?(scope)),
       trial_eligible: Billing.trial_eligible?(scope),
-      trial_days: Application.fetch_env!(:frontman_server, :stripe) |> Keyword.fetch!(:trial_days)
+      trial_days: Billing.trial_days()
     })
   end
 end
