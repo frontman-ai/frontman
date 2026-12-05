@@ -23,6 +23,7 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     conn =
       conn
       |> ConnectHandoff.revoke_site_approval()
+      |> ConnectHandoff.clear_same_tab_plan()
       |> put_session(:connect_handoff, pending)
 
     if conn.assigns.current_scope do
@@ -68,14 +69,19 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
 
     with true <- valid_journey?(conn, ref),
          {:ok, site, destination} <-
-           WordPress.setup_launch(params["site_url"], params["setup_action"]) do
+           WordPress.setup_launch(params["site_url"], params["setup_action"]),
+         {:ok, plan} <-
+           select_launch_plan(site_plan_offer(conn, ref), conn.body_params["interval"]) do
       conn
       |> ConnectHandoff.revoke_site_approval()
-      |> ConnectHandoff.put_intended_site(ref, site)
-      |> launch_wordpress(ref, destination)
+      |> ConnectHandoff.put_intended_site(ref, site, plan)
+      |> launch_wordpress(ref, site, params["setup_action"], destination)
     else
       false ->
         expired(conn)
+
+      {:error, message} ->
+        conn |> put_flash(:error, message) |> redirect(to: journey_path(ref))
 
       :error ->
         conn
@@ -112,6 +118,40 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     else
       nil -> redirect(conn, to: journey_path(params["ref"]))
       _ -> expired(conn)
+    end
+  end
+
+  def returned(conn, _params) do
+    with {:ok, pending} <- ConnectHandoff.pending(conn),
+         {:ok, _plan} <- ConnectHandoff.same_tab_plan(conn, pending["ref"]) do
+      render(conn, :returned,
+        form: Phoenix.Component.to_form(%{}),
+        page_title: "Continuing setup"
+      )
+    else
+      _ -> redirect(conn, to: ~p"/wordpress/connect")
+    end
+  end
+
+  def continue_return(conn, _params) do
+    scope = conn.assigns.current_scope
+
+    with {:ok, %{"ref" => ref, "onboarding_attempt_id" => attempt}} <-
+           ConnectHandoff.pending(conn),
+         true <- ConnectHandoff.launching_tab?(conn),
+         {:ok, plan} <- ConnectHandoff.same_tab_plan(conn, ref),
+         site when is_binary(site) <- ConnectHandoff.intended_site(conn, ref),
+         choice = if(plan, do: Atom.to_string(plan), else: "assistant"),
+         :ok <- WordPress.consume_setup_return(scope, attempt, site, choice) do
+      conn = ConnectHandoff.clear_same_tab_plan(conn)
+
+      if plan && checkout_offered?(scope, plan) do
+        open_checkout(conn, ref, plan)
+      else
+        redirect(conn, to: journey_path(ref))
+      end
+    else
+      _ -> redirect(conn, to: ~p"/wordpress/connect")
     end
   end
 
@@ -253,9 +293,11 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
         Phoenix.Component.to_form(%{
           "ref" => ref,
           "site_id" => selected && selected.id,
-          "site_url" => target
+          "site_url" => target,
+          "interval" => saved_launch_interval(conn, ref)
         }),
       intended_label: target && String.replace_prefix(target, "https://", ""),
+      site_offer: if(blocker == :site_required, do: site_plan_offer(conn, ref), else: :default),
       ref: ref,
       sites: sites,
       selected: selected,
@@ -269,12 +311,60 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     )
   end
 
-  defp launch_wordpress(conn, ref, destination) when ref in [nil, ""] do
+  defp site_plan_offer(_conn, ref) when ref in [nil, ""], do: :default
+
+  defp site_plan_offer(conn, _ref) do
+    scope = conn.assigns.current_scope
+
+    case WordPress.list_sites(scope) do
+      [] ->
+        case Billing.subscription_access(scope) do
+          :none -> site_billing_intervals(scope)
+          {:allowed, _} -> :active_plan
+          {:inactive, _} -> :default
+        end
+
+      [_ | _] ->
+        :default
+    end
+  end
+
+  defp site_billing_intervals(scope) do
+    case Billing.checkout_offers(scope) do
+      {:ok, [_ | _] = offers} -> {:choose, offers}
+      {:ok, []} -> :prices_unavailable
+      {:error, _reason} -> :prices_unavailable
+    end
+  end
+
+  defp select_launch_plan(:default, _interval), do: {:ok, :default}
+  defp select_launch_plan(:active_plan, _interval), do: {:ok, {:same_tab, nil}}
+
+  defp select_launch_plan({:choose, offers}, interval) do
+    case Enum.find(offers, &(Atom.to_string(&1.interval) == interval)) do
+      nil -> {:error, "Choose an available billing interval before opening WordPress."}
+      offer -> {:ok, {:same_tab, offer.interval}}
+    end
+  end
+
+  defp select_launch_plan(:prices_unavailable, _interval) do
+    {:error, "Plan prices could not be confirmed. Refresh setup and try again."}
+  end
+
+  defp saved_launch_interval(conn, ref) do
+    case ConnectHandoff.same_tab_plan(conn, ref) do
+      {:ok, interval} -> interval
+      :error -> nil
+    end
+  end
+
+  defp launch_wordpress(conn, ref, _site, _action, destination) when ref in [nil, ""] do
     conn |> put_status(:see_other) |> redirect(external: destination)
   end
 
-  defp launch_wordpress(conn, _ref, destination) do
+  defp launch_wordpress(conn, _ref, site, action, destination) do
     marker = :crypto.strong_rand_bytes(32) |> Base.url_encode64(padding: false)
+    destination = if action == "open", do: site <> "/wp-admin/plugins.php", else: destination
 
     conn
     |> put_session(:wordpress_launch_marker, marker)
@@ -352,6 +442,15 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
   end
 
   defp checkpoint_path(ref, _status, _checkout), do: journey_path(ref)
+
+  defp checkout_offered?(scope, plan) do
+    with :none <- Billing.subscription_access(scope),
+         {:ok, offers} <- Billing.checkout_offers(scope) do
+      Enum.any?(offers, &(&1.interval == plan))
+    else
+      _ -> false
+    end
+  end
 
   defp open_checkout(conn, ref, interval) do
     return_url = FrontmanServerWeb.Endpoint.url() <> journey_path(ref)

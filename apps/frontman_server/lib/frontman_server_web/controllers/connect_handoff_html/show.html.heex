@@ -17,6 +17,9 @@
           @selected && @intended_label ->
             "#{@intended_label} is connected."
 
+          @intended_label && @site_offer != :default ->
+            "Open WordPress and approve the connection for this site."
+
           @intended_label ->
             "Approve the site connection in WordPress. This page updates when the connection is saved."
 
@@ -40,8 +43,8 @@
           for={@form}
           action={~p"/wordpress/connect/launch"}
           method="post"
-          target="_blank"
-          rel="noopener noreferrer"
+          target={if @site_offer == :default, do: "_blank"}
+          rel={if @site_offer == :default, do: "noopener noreferrer"}
           id="connect-site-launch"
         >
           <input type="hidden" name="ref" value={@ref} />
@@ -55,20 +58,40 @@
             required
             class={Layouts.connection_input_class()}
           />
+          <div :if={@site_offer != :default} class="mt-4 space-y-3">
+            <%= case @site_offer do %>
+              <% {:choose, offers} -> %>
+                <.plan_choices offers={offers} selected={@form[:interval].value} />
+                <p class="text-sm text-zinc-400">
+                  You'll confirm your plan at checkout after you approve the site in WordPress.
+                </p>
+              <% :active_plan -> %>
+                <p class="text-sm text-zinc-400">
+                  Your current plan includes assistant access. No checkout is needed.
+                </p>
+              <% :prices_unavailable -> %>
+                <.prices_unavailable />
+            <% end %>
+          </div>
           <button
             name="setup_action"
+            disabled={@site_offer == :prices_unavailable}
             value={if @intended_label, do: "open", else: "install"}
             class={[Layouts.connection_button_class(), "mt-4"]}
           >{if @intended_label, do: "Open WordPress", else: "Install Frontman"}</button>
           <button
             name="setup_action"
+            disabled={@site_offer == :prices_unavailable}
             value={if @intended_label, do: "install", else: "open"}
             class="mt-3 w-full text-center text-sm text-primary-200 underline"
           >{if @intended_label,
             do: "Reopen the plugin installer",
             else: "Already installed? Open Frontman"}</button>
           <p class="mt-2 text-sm text-zinc-400">
-            WordPress opens in a new tab. Keep this page open.
+            {if @site_offer == :default,
+              do: "WordPress opens in a new tab. Keep this page open.",
+              else:
+                "WordPress opens in this tab. After activation, choose Continue assistant setup."}
           </p>
         </.form>
         <details class="text-sm leading-6 text-zinc-400">
@@ -78,17 +101,23 @@
               Install and activate the
               <a
                 href="https://wordpress.org/plugins/frontman-agentic-ai-editor/"
-                target="_blank"
-                rel="noopener noreferrer"
+                target={if @site_offer == :default, do: "_blank"}
+                rel={if @site_offer == :default, do: "noopener noreferrer"}
                 class="underline"
               >Frontman plugin</a>
               in your WordPress dashboard.
             </li>
-            <li>Open Frontman and sign in as {@current_scope.user.email}.</li>
+            <li :if={@ref}>
+              In the WordPress Plugins screen, choose <strong>Continue assistant setup</strong>. If that action is missing, update the plugin or use Open Frontman and sign in as {@current_scope.user.email}.
+            </li>
+            <li :if={!@ref}>Open Frontman and sign in as {@current_scope.user.email}.</li>
             <li>Review the permissions and connect your site.</li>
           </ol>
           <p class="mt-2">
-            The dashboard opens in a new tab. Sign in as an administrator if asked. Keep this tab open; your site will appear automatically.
+            {if @site_offer == :default,
+              do:
+                "The dashboard opens in a new tab. Sign in as an administrator if asked. Keep this tab open; your site will appear automatically.",
+              else: "Sign in to WordPress as an administrator if asked."}
           </p>
         </details>
       </div>

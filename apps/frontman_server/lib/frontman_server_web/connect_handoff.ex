@@ -14,14 +14,14 @@ defmodule FrontmanServerWeb.ConnectHandoff do
   def intended_site(conn, ref) do
     journey = journey_key(conn, ref)
 
-    case get_session(conn, :wordpress_setup_target) do
-      {^journey, site} -> site
+    case site_launch(conn) do
+      {^journey, site, _plan} -> site
       _ -> nil
     end
   end
 
-  def put_intended_site(conn, ref, site) do
-    put_session(conn, :wordpress_setup_target, {journey_key(conn, ref), site})
+  def put_intended_site(conn, ref, site, plan) do
+    put_session(conn, :wordpress_setup_target, {journey_key(conn, ref), site, plan})
   end
 
   def clear_intended_site(conn), do: delete_session(conn, :wordpress_setup_target)
@@ -35,10 +35,43 @@ defmodule FrontmanServerWeb.ConnectHandoff do
     end
   end
 
+  @doc """
+  Reads a validated launch choice for the signed-in account's live assistant ref.
+  `{:ok, nil}` means the account already had access at launch, not a grant of access.
+  """
+  @spec same_tab_plan(Plug.Conn.t(), String.t() | nil) ::
+          {:ok, FrontmanServer.Billing.interval() | nil} | :error
+  def same_tab_plan(conn, ref) do
+    with {:ok, %{"user_id" => user_id, "ref" => ^ref}} when is_binary(user_id) <- pending(conn),
+         {{^user_id, ^ref}, _site, {:same_tab, interval}} <- site_launch(conn) do
+      {:ok, interval}
+    else
+      _ -> :error
+    end
+  end
+
+  @doc "Discards the launch choice without consuming the intended site or assistant handoff."
+  def clear_same_tab_plan(conn) do
+    case site_launch(conn) do
+      {journey, site, {:same_tab, _interval}} ->
+        put_session(conn, :wordpress_setup_target, {journey, site, :default})
+
+      _ ->
+        conn
+    end
+  end
+
+  defp site_launch(conn) do
+    case get_session(conn, :wordpress_setup_target) do
+      {journey, site} -> {journey, site, :default}
+      launch -> launch
+    end
+  end
+
   # Renewal clears browser state. Only restore an existing launch for its original account.
   def restore_site_launch(conn, previous, user_id) do
     with %{"user_id" => ^user_id, "ref" => ref} <- get_session(previous, :connect_handoff),
-         {{^user_id, ^ref}, _site} = target <- get_session(previous, :wordpress_setup_target),
+         {{^user_id, ^ref}, _site, _plan} = target <- site_launch(previous),
          marker when is_binary(marker) <- get_session(previous, :wordpress_launch_marker) do
       conn
       |> put_session(:wordpress_setup_target, target)

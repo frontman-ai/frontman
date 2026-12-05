@@ -8,6 +8,7 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
   alias FrontmanServer.Repo
   alias FrontmanServer.Test.Fixtures.Accounts
   alias FrontmanServer.WordPress.Connection
+  alias FrontmanServerWeb.ConnectHandoff
 
   setup :setup_paper_tiger
 
@@ -89,6 +90,7 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
         |> post("/wordpress/connect/launch",
           site_url: "https://studio.example/blog/wp-admin/",
           setup_action: "install",
+          interval: "monthly",
           ref: ref
         )
 
@@ -206,7 +208,12 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
     launch = fn conn, ref, site ->
       conn
       |> recycle()
-      |> post("/wordpress/connect/launch", ref: ref, site_url: site, setup_action: "open")
+      |> post("/wordpress/connect/launch",
+        ref: ref,
+        site_url: site,
+        setup_action: "open",
+        interval: "monthly"
+      )
     end
 
     current = launch.(second, ref, "https://studio.example")
@@ -217,9 +224,7 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
       |> LazyHTML.from_document()
       |> LazyHTML.query("#wordpress-launch")
 
-    assert LazyHTML.attribute(link, "href") == [
-             "https://studio.example/wp-admin/admin.php?page=frontman&frontman_intent=assistant"
-           ]
+    assert LazyHTML.attribute(link, "href") == ["https://studio.example/wp-admin/plugins.php"]
 
     for stale <- ["", get_session(first, :connect_handoff)["ref"]] do
       rejected = launch.(current, stale, "https://other.example")
@@ -526,23 +531,156 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
     assert conn |> get("/wordpress/connect/status") |> redirected_to() == "/users/log-in"
   end
 
-  test "standalone, inactive, and existing-site accounts stay on the standard path", %{
-    conn: conn
-  } do
-    standalone = conn |> log_in_user(Accounts.user_fixture()) |> get("/wordpress/connect")
-    inactive = BillingFixtures.scope_with_blocked_access_fixture()
-    {control, _ref, _path} = assistant_site_form(conn, inactive.user)
+  describe "same-tab assistant site setup" do
+    test "chooses an offered interval before leaving, without checkout or assistant consent", %{
+      conn: conn
+    } do
+      {shown, ref, path} = assistant_site_form(conn, Accounts.user_fixture())
+      form = launch_form(shown)
+      assert LazyHTML.attribute(form, "target") == []
 
-    for shown <- [standalone, control] do
-      assert LazyHTML.attribute(launch_form(shown), "target") == ["_blank"]
-      refute shown.resp_body =~ "Choose billing interval"
+      assert LazyHTML.query(form, "input[name=interval]") |> LazyHTML.attribute("value") == [
+               "monthly",
+               "yearly"
+             ]
+
+      text = LazyHTML.text(form)
+      assert text =~ "Monthly · USD 20.00 / month"
+      assert text =~ "Yearly · USD 200.00 / year"
+      assert text =~ "7 days free"
+      assert text =~ "Payment method required"
+      refute shown.resp_body =~ "Keep this"
+
+      for invalid <- [nil, "", "weekly"] do
+        rejected = launch_site(shown, ref, invalid)
+        assert redirected_to(rejected) == path
+        assert Phoenix.Flash.get(rejected.assigns.flash, :error) =~ "Choose an available"
+        assert ConnectHandoff.same_tab_plan(rejected, ref) == :error
+        refute ConnectHandoff.intended_site(rejected, ref)
+        refute get_session(rejected, :wordpress_launch_marker)
+      end
+
+      for {value, interval} <- [{"monthly", :monthly}, {"yearly", :yearly}] do
+        launched = launch_site(shown, ref, value)
+        assert html_response(launched, 200) =~ ~s(id="wordpress-launch")
+        assert ConnectHandoff.same_tab_plan(launched, ref) == {:ok, interval}
+        assert ConnectHandoff.same_tab_plan(launched, "stale") == :error
+        assert ConnectHandoff.intended_site(launched, ref) == "https://studio.example"
+
+        assert launched
+               |> recycle()
+               |> get(path)
+               |> launch_form()
+               |> LazyHTML.query("input[name=interval][checked]")
+               |> LazyHTML.attribute("value") == [value]
+
+        blocked = launched |> recycle() |> post("/auth/mcp/workos/pending", ref: ref)
+        assert html_response(blocked, 403) =~ "Connect a site and activate assistant access"
+
+        checkout =
+          launched |> recycle() |> post("/wordpress/connect/checkout", ref: ref, interval: value)
+
+        assert redirected_to(checkout) == path
+      end
+
+      assert PaperTiger.Test.requests(method: :post, path: "/v1/checkout/sessions") == []
     end
 
-    user = Accounts.user_fixture()
-    insert_site(user, "https://existing.example/wp-json/frontman/v1/tools")
-    {existing, _ref, _path} = assistant_site_form(conn, user)
-    assert existing.resp_body =~ ~s(id="checkout-plan")
-    assert PaperTiger.Test.requests(method: :post, path: "/v1/checkout/sessions") == []
+    test "rechecks prices at POST and offers a retry instead of launching with an unknown plan",
+         %{conn: conn} do
+      {shown, ref, path} = assistant_site_form(conn, Accounts.user_fixture())
+      assert launch_form(shown) |> LazyHTML.text() =~ "Yearly"
+      prices = Application.fetch_env!(:frontman_server, :stripe)
+      on_exit(fn -> Application.put_env(:frontman_server, :stripe, prices) end)
+
+      Application.put_env(
+        :frontman_server,
+        :stripe,
+        Keyword.put(prices, :yearly_price_id, "missing")
+      )
+
+      rejected = launch_site(shown, ref, "monthly")
+      assert redirected_to(rejected) == path
+      assert ConnectHandoff.same_tab_plan(rejected, ref) == :error
+      refute get_session(rejected, :wordpress_launch_marker)
+      form = rejected |> recycle() |> get(path) |> launch_form()
+      assert LazyHTML.text(form) =~ "Refresh to try again"
+
+      assert LazyHTML.query(form, "input[name=interval], button:not([disabled])")
+             |> LazyHTML.to_tree() == []
+
+      Application.put_env(:frontman_server, :stripe, prices)
+      retried = rejected |> recycle() |> get(path) |> launch_site(ref, "yearly")
+      assert ConnectHandoff.same_tab_plan(retried, ref) == {:ok, :yearly}
+      assert PaperTiger.Test.requests(method: :post, path: "/v1/checkout/sessions") == []
+    end
+
+    test "healthy subscriptions need no interval, price lookup or new checkout", %{conn: conn} do
+      for status <- ["active", "trialing"] do
+        scope = BillingFixtures.scope_with_subscription_fixture(status)
+        {shown, ref, _path} = assistant_site_form(conn, scope.user)
+        form = launch_form(shown)
+        assert LazyHTML.attribute(form, "target") == []
+        assert LazyHTML.text(form) =~ "No checkout is needed"
+        refute shown.resp_body =~ "Choose billing interval"
+        launched = launch_site(shown, ref, nil)
+        assert html_response(launched, 200) =~ ~s(id="wordpress-launch")
+        assert ConnectHandoff.same_tab_plan(launched, ref) == {:ok, nil}
+      end
+
+      assert PaperTiger.Test.requests(method: :get, path: "/v1/prices/price_monthly_test") == []
+      assert PaperTiger.Test.requests(method: :post, path: "/v1/checkout/sessions") == []
+    end
+
+    test "standalone, inactive, and existing-site accounts stay on the standard path", %{
+      conn: conn
+    } do
+      standalone = conn |> log_in_user(Accounts.user_fixture()) |> get("/wordpress/connect")
+      inactive = BillingFixtures.scope_with_blocked_access_fixture()
+      {control, ref, _path} = assistant_site_form(conn, inactive.user)
+
+      for shown <- [standalone, control] do
+        assert LazyHTML.attribute(launch_form(shown), "target") == ["_blank"]
+        refute shown.resp_body =~ "Choose billing interval"
+      end
+
+      assert ConnectHandoff.same_tab_plan(launch_site(control, ref, "yearly"), ref) == :error
+      user = Accounts.user_fixture()
+      insert_site(user, "https://existing.example/wp-json/frontman/v1/tools")
+      {existing, ref, _path} = assistant_site_form(conn, user)
+      assert existing.resp_body =~ ~s(id="checkout-plan")
+      launched = launch_site(existing, ref, "yearly")
+      assert ConnectHandoff.same_tab_plan(launched, ref) == :error
+      assert PaperTiger.Test.requests(method: :post, path: "/v1/checkout/sessions") == []
+    end
+
+    test "launch choices do not carry across attempts or account switches, and can be cleared alone",
+         %{conn: conn} do
+      {shown, ref, _path} = assistant_site_form(conn, Accounts.user_fixture())
+      launched = launch_site(shown, ref, "yearly")
+      assert ConnectHandoff.same_tab_plan(launched, ref) == {:ok, :yearly}
+
+      cleared =
+        build_conn()
+        |> init_test_session(get_session(launched))
+        |> assign(:current_scope, launched.assigns.current_scope)
+        |> ConnectHandoff.clear_same_tab_plan()
+
+      assert ConnectHandoff.same_tab_plan(cleared, ref) == :error
+      assert ConnectHandoff.intended_site(cleared, ref) == "https://studio.example"
+
+      assert get_session(cleared, :wordpress_launch_marker) ==
+               get_session(launched, :wordpress_launch_marker)
+
+      next = launched |> recycle() |> get("/auth/mcp/workos?external_auth_id=next")
+      assert ConnectHandoff.same_tab_plan(next, ref) == :error
+
+      assert ConnectHandoff.same_tab_plan(next, get_session(next, :connect_handoff)["ref"]) ==
+               :error
+
+      switched = launched |> recycle() |> post("/auth/mcp/workos/switch-account", ref: ref)
+      assert ConnectHandoff.same_tab_plan(switched, ref) == :error
+    end
   end
 
   defp assistant_site_form(conn, user) do
@@ -558,6 +696,12 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
     |> html_response(200)
     |> LazyHTML.from_document()
     |> LazyHTML.query("#connect-site-launch")
+  end
+
+  defp launch_site(conn, ref, interval) do
+    params = %{ref: ref, site_url: "https://studio.example", setup_action: "install"}
+    params = if interval, do: Map.put(params, :interval, interval), else: params
+    conn |> recycle() |> post("/wordpress/connect/launch", params)
   end
 
   defp insert_site(user, catalog) do

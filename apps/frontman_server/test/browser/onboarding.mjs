@@ -32,24 +32,26 @@ try {
     case "new-site": {
       await page.locator("#connect-no-sites").waitFor()
       assert.equal(await page.locator("#connect-continue").count(), 0)
-      assert.equal(await page.locator("#connect-site-launch input[type=url]").count(), 1)
+      const handoff = page.url()
+      const form = page.locator("#connect-site-launch")
       await context.route("https://localhost/**", route => route.abort())
       for (const prefix of ["", "/blog"]) {
         for (const path of ["", "/", "/index.php", "/index.php/frontman/", "/frontman", "/wp-admin/", "/wp-admin/admin.php"]) {
           for (const [action, target] of [
-            ["open", "/wp-admin/admin.php?page=frontman&frontman_intent=assistant"],
+            ["open", "/wp-admin/plugins.php"],
             ["install", "/wp-admin/plugin-install.php?tab=plugin-information&plugin=frontman-agentic-ai-editor"],
           ]) {
-            await page.locator("#connect-site-launch input[type=url]").fill(`https://localhost${prefix}${path}`)
-            const [request, popup] = await Promise.all([
-              context.waitForEvent("request", request => request.url().startsWith("https://localhost/")),
-              context.waitForEvent("page"),
-              page.locator(`#connect-site-launch button[value=${action}]`).click(),
+            await form.getByLabel("WordPress site URL").fill(`https://localhost${prefix}${path}`)
+            await form.locator("input[value=monthly]").check()
+            const [request] = await Promise.all([
+              context.waitForEvent("requestfailed", request => request.url().startsWith("https://localhost/")),
+              form.locator(`button[value=${action}]`).click(),
             ])
             assert.equal(request.isNavigationRequest(), true)
             assert.equal(request.url(), `https://localhost${prefix}${target}`)
-            assert.notEqual(popup, page)
-            await popup.close()
+            assert.equal(request.frame(), page.mainFrame(), "WordPress must open in the launching tab")
+            await page.waitForURL("chrome-error://chromewebdata/", {waitUntil: "commit"})
+            await page.goto(handoff)
           }
         }
       }
