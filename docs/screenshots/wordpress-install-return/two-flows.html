@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>After the changes: two Frontman onboarding flows</title>
+  <style>
+    :root { color-scheme: light dark; font: 100%/1.5 system-ui, sans-serif; }
+    body { max-width: 90rem; margin: auto; padding: 1.5rem clamp(1rem, 3vw, 3rem); }
+    main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr)); gap: 2rem; }
+    h1 { margin: 0 0 1.5rem; }
+    h2 { font-size: 1.25rem; }
+    p { max-width: 66ch; }
+    video { display: block; width: 100%; aspect-ratio: 16 / 11; background: #101015; }
+    li { margin-bottom: .5rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>After the changes: two ways into Frontman</h1>
+    <p>Both recordings use the changed local Frontman server with one-tab setup enabled. The WordPress recording uses the unpublished plugin built from the same worktree, not the WordPress.org release.</p>
+  </header>
+  <main>
+    <section>
+      <h2>1. A new user starts in WordPress</h2>
+      <video controls playsinline preload="metadata" poster="after-changes-wordpress-first.jpg" aria-label="Start in WordPress with the unpublished plugin">
+        <source src="after-changes-wordpress-first.mp4" type="video/mp4">
+        <a href="after-changes-wordpress-first.mp4">Watch the WordPress-first recording</a>
+      </video>
+      <ol>
+        <li><strong>WordPress admin tab:</strong> Install the candidate ZIP and activate it. WordPress stays on the Plugins screen. The activation notice contains the live-site warning.</li>
+        <li><strong>Same tab:</strong> Choose <strong>Open Frontman</strong>, then <strong>Sign in</strong>. The other option, <strong>Continue assistant setup</strong>, resumes an assistant request. This user did not start one.</li>
+        <li><strong>Frontman popup:</strong> Enter an email and verify the code. Close the popup after <strong>Authorization complete</strong>.</li>
+        <li><strong>Back in the editor:</strong> The choices are <strong>Connect your agent</strong> and <strong>Edit in Frontman</strong>. The recording follows <strong>Connect your agent</strong> to Settings and stops before <strong>Connect this site</strong>. The site is still not connected.</li>
+      </ol>
+    </section>
+    <section>
+      <h2>2. An existing customer starts in ChatGPT</h2>
+      <video controls playsinline preload="metadata" poster="after-changes-existing-customer.jpg" aria-label="Changed server: authorize the assistant with a connected site and active plan">
+        <source src="after-changes-existing-customer.mp4" type="video/mp4">
+        <a href="after-changes-existing-customer.mp4">Watch the existing customer's authorization screen</a>
+      </video>
+      <ol>
+        <li><strong>ChatGPT tab (documented, not filmed):</strong> Open the agent under <strong>Agents → Edit agent → Browse apps</strong>. Choose the workspace’s Frontman connection and authenticate as yourself.</li>
+        <li><strong>Frontman authorization page (recorded):</strong> The saved site appears under <strong>Your site is ready</strong>. The customer can open <strong>Access details</strong> before choosing <strong>Continue to your assistant</strong>. Access applies across the account’s connected sites.</li>
+        <li><strong>Back in ChatGPT (not filmed):</strong> After successful authorization, select <strong>Update</strong> for an existing agent. Try “List my connected WordPress sites. Do not change anything.”</li>
+      </ol>
+      <p>The recording stops before authorization is submitted. The ChatGPT window, callback, and tool call were not tested. If Frontman is not available in the workspace, see <a href="https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt">OpenAI’s custom connection guide</a>.</p>
+    </section>
+  </main>
+  <footer>
+    <p><strong>Where did the editor popup go away?</strong> On the <a href="single-tab-setup.mp4">assistant-first install path</a>. A user starting in WordPress has no assistant request to resume. A customer who has already connected their site skips WordPress entirely.</p>
+  </footer>
+</body>
+</html>

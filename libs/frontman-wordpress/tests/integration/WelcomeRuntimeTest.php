@@ -68,11 +68,14 @@ try {
 	foreach ( [ '' => '/index.php/frontman', '/index.php/%postname%/' => '/index.php/frontman', '/%postname%/' => '/frontman' ] as $structure => $path ) {
 		update_option( 'permalink_structure', $structure );
 		$notice = $welcome_page( $admin_cookie );
-		foreach ( [ 'Frontman is active. Start here.', 'Sign in to Frontman to connect an AI assistant such as ChatGPT.', 'No additional AI provider key is needed for ChatGPT.', 'To use the Frontman editor, connect a supported AI provider; separate provider charges may apply.', 'backup', 'live site', esc_url( home_url( $path ) ) ] as $text ) {
+		foreach ( [ 'Frontman is active. Start here.', 'If you started in your AI assistant, choose Continue assistant setup.', 'No additional AI provider key is needed for ChatGPT.', 'To use the editor, choose Open Frontman and connect a supported AI provider.', 'Separate provider charges may apply.', 'backup', 'live site', esc_url( home_url( $path ) ) ] as $text ) {
 			frontman_runtime_assert( false !== strpos( $notice, $text ), 'Activation notice missing: ' . $text );
 		}
 		frontman_runtime_assert( 1 === preg_match( '~<form method="post" action="' . preg_quote( esc_url( admin_url( 'admin-post.php' ) ), '~' ) . '">\\s*<input type="hidden" name="action" value="frontman_dismiss_welcome">\\s*<input type="hidden" id="_wpnonce" name="_wpnonce" value="([^"]+)"~', $notice, $nonce_match ), 'Welcome form must submit its action and nonce to admin-post.' );
 		$admin_nonce = $nonce_match[1];
+		$notice_html = $welcome_html( $notice );
+		frontman_runtime_same( home_url( $path ), $notice_html->evaluate( 'string(//a[normalize-space(.)="Open Frontman"]/@href)' ), 'The welcome still opens the editor.' );
+		$notice_resume = $resume_fields( $notice_html );
 		$links = array_values( apply_filters( 'plugin_action_links_' . $welcome_plugin, [] ) );
 		frontman_runtime_assert( false !== strpos( $links[0], esc_url( home_url( $path ) ) ) && false !== strpos( $links[0], 'Open Frontman' ), 'Plugin action uses the active permalink mode.' );
 		frontman_runtime_assert( isset( $links[1] ), 'The plugin row includes a secondary action.' );
@@ -140,6 +143,103 @@ try {
 		}
 	}
 
+	$approve = [ 'action' => 'frontman_approve_assistant', 'request' => $opaque_request ];
+	foreach ( [ $approve, $notice_resume ] as $protected_fields ) {
+		$action = $protected_fields['action'];
+		$anonymous_post = $welcome_request( '', $protected_fields );
+		frontman_runtime_assert( in_array( $anonymous_post['status'], [ 400, 401, 403 ], true ), 'Anonymous POST must be denied: ' . $action );
+		frontman_runtime_same( 403, $welcome_request( $subscriber_cookie, $protected_fields )['status'], 'Subscriber POST must be denied: ' . $action );
+		frontman_runtime_same( 405, frontman_runtime_http( 'GET', '/wp-admin/admin-post.php?action=' . $action, $admin_cookie, null, null, '', '', AUTH_COOKIE )['status'], 'GET must not perform ' . $action );
+		unset( $protected_fields['_wpnonce'] );
+		frontman_runtime_same( 403, $welcome_request( $admin_cookie, $protected_fields )['status'], 'Administrator POST requires a nonce: ' . $action );
+		$protected_fields['_wpnonce'] = 'invalid';
+		frontman_runtime_same( 403, $welcome_request( $admin_cookie, $protected_fields )['status'], 'An invalid nonce must be rejected: ' . $action );
+	}
+
+	// Exercise both real forms, but never follow the redirect to Frontman.
+	$resume_url = 'https://' . ( defined( 'FRONTMAN_HOST' ) ? FRONTMAN_HOST : 'api.frontman.sh' ) . '/wordpress/connect/resume';
+	$proof_path = '/index.php?rest_route=/frontman/v1/setup-proof/';
+	$unknown = rtrim( strtr( base64_encode( random_bytes( 32 ) ), '+/', '-_' ), '=' );
+	frontman_runtime_same( 404, frontman_runtime_http( 'GET', $proof_path . $unknown )['status'], 'There is no public proof for an unknown challenge.' );
+	foreach ( [ $notice_resume, $page_resume ] as $resume ) {
+		$response = $welcome_request( $admin_cookie, $resume );
+		frontman_runtime_same( 302, $response['status'], 'A valid resume POST redirects.' );
+		$locations = preg_grep( '/^Location: /i', $response['headers'] );
+		frontman_runtime_same( 1, count( $locations ), 'The resume POST has one redirect destination.' );
+		$location = substr( reset( $locations ), strlen( 'Location: ' ) );
+		[ $destination, $query ] = array_pad( explode( '?', $location, 2 ), 2, '' );
+		frontman_runtime_same( $resume_url, $destination, 'Resume redirects only to the configured Frontman HTTPS endpoint.' );
+		$params = explode( '&', $query );
+		sort( $params );
+		frontman_runtime_same( 2, count( $params ), 'Only site and challenge may appear in the redirect; never the verifier.' );
+		frontman_runtime_assert( 1 === preg_match( '/^challenge=([A-Za-z0-9_-]{43})$/D', $params[0], $match ), 'Resume sends a base64url PKCE challenge.' );
+		frontman_runtime_same( 'site=' . rawurlencode( site_url() ), $params[1], 'Resume sends the encoded WordPress site URL.' );
+		$proof = frontman_runtime_http( 'GET', $proof_path . $match[1] );
+		frontman_runtime_same( 200, $proof['status'], 'The resume challenge has a public WordPress proof.' );
+		frontman_runtime_assert( [ 'challenge' => $match[1] ] === json_decode( $proof['body'], true, 512, JSON_THROW_ON_ERROR ), 'Public proof returns only the challenge.' );
+		if ( isset( $previous_challenge ) ) {
+			frontman_runtime_same( 404, frontman_runtime_http( 'GET', $proof_path . $previous_challenge )['status'], 'A new setup in the same admin session supersedes the earlier proof.' );
+		}
+		$previous_challenge = $match[1];
+	}
+	frontman_runtime_same( 403, $welcome_request( $admin_cookie, $approve + [ '_wpnonce' => $notice_resume['_wpnonce'] ] )['status'], 'A valid resume nonce cannot approve a pending setup.' );
+
+	// This suite runs WordPress without a Frontman HTTP server. Exercise the inspected page states
+	// with the live session/proof, then submit the rendered form to WordPress's admin-post route.
+	$verifier = get_transient( 'frontman_setup_' . hash( 'sha256', site_url() . '|' . $welcome_admin->ID . '|' . $admin_token ) );
+	frontman_runtime_assert( is_string( $verifier ), 'The resume POST established the administrator session.' );
+	$old_cookie = $_COOKIE[ LOGGED_IN_COOKIE ] ?? null;
+	$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( $welcome_admin->ID, time() + HOUR_IN_SECONDS, 'logged_in', $admin_token );
+	try {
+		$returned_url = 'https://' . Frontman_UI::host() . '/wordpress/connect/returned';
+		frontman_runtime_same( null, Frontman_Assistant_Setup::confirmed_return_url( null ), 'A failed inspect cannot return to Frontman.' );
+		$render = static function ( string $status, array $metadata ) use ( $opaque_request, $verifier, $welcome_html ): DOMXPath {
+			ob_start();
+			Frontman_Assistant_Setup::render_inspected_request( $opaque_request, $verifier, [ 'status' => $status, 'email' => 'owner@example.test' ] + $metadata );
+			return $welcome_html( ob_get_clean() );
+		};
+		foreach ( [
+			[ [], 'Connect this site' ],
+			[ [ 'continuation' => null ], 'Connect this site' ],
+			[ [ 'continuation' => 'https://other.example/return' ], 'Connect this site' ],
+			[ [ 'continuation' => 'checkout' ], 'Connect site and continue to checkout' ],
+			[ [ 'continuation' => 'assistant' ], 'Connect site and continue' ],
+		] as [ $metadata, $label ] ) {
+			$metadata['return_url'] = 'https://other.example/return';
+			$metadata['request'] = $opaque_request;
+			frontman_runtime_same( null, Frontman_Assistant_Setup::confirmed_return_url( [ 'status' => 'pending' ] + $metadata ), 'A pending inspect cannot return to Frontman.' );
+			frontman_runtime_same( 'Connect this site' === $label ? null : $returned_url, Frontman_Assistant_Setup::confirmed_return_url( [ 'status' => 'approved' ] + $metadata ), 'Only a confirmed opt-in approval may return, to the exact Frontman endpoint with no parameters.' );
+			$html = $render( 'pending', $metadata );
+			frontman_runtime_same( $label, $html->evaluate( 'string(//form/button[1])' ), 'Consent names only the inspected continuation.' );
+			frontman_runtime_same( admin_url( 'admin-post.php' ), $html->evaluate( 'string(//form[@method="post" and not(@target)]/@action)' ), 'Consent submits to WordPress in the existing tab.' );
+			frontman_runtime_assert( false !== strpos( $html->evaluate( 'string(/)' ), 'administrator permissions across the WordPress REST API' ), 'All continuations disclose the same site grant.' );
+			frontman_runtime_assert( ! $html->evaluate( 'boolean(//input[@name="continuation" or @name="return_url"])' ), 'Continuation is not a browser-supplied form field.' );
+			$approve_nonce = $html->evaluate( 'string(//form/input[@name="_wpnonce"]/@value)' );
+
+			$html = $render( 'approved', $metadata );
+			frontman_runtime_assert( false !== strpos( $html->evaluate( 'string(/)' ), 'Frontman saved the connection to ' . site_url() ), 'Viewing an approved request renders a local confirmation.' );
+			frontman_runtime_assert( ! $html->evaluate( 'boolean(//script | //meta[@http-equiv="refresh"])' ), 'Viewing an approved request never navigates or closes the tab.' );
+			if ( 'Connect this site' === $label ) {
+				frontman_runtime_assert( false !== strpos( $html->evaluate( 'string(/)' ), 'Return to your Frontman setup tab' ) && ! $html->evaluate( 'boolean(//form)' ), 'Released setup still ends at its WordPress checkpoint.' );
+			} else {
+				frontman_runtime_assert( $html->evaluate( 'boolean(//form[input[@name="check_status"]]/button[normalize-space(.)="Continue to Frontman"])' ), 'Revisiting a saved one-tab request requires an explicit status check to leave.' );
+			}
+		}
+		$check_nonce = $html->evaluate( 'string(//form/input[@name="_wpnonce"]/@value)' );
+		frontman_runtime_same( 403, $welcome_request( $admin_cookie, $approve + [ '_wpnonce' => $check_nonce ] )['status'], 'A status-check nonce must not authorize creating a password.' );
+		$cancel = $welcome_request( $admin_cookie, $approve + [ '_wpnonce' => $approve_nonce, 'cancel' => '1', 'continuation' => 'checkout', 'return_url' => 'https://other.example/return' ] );
+		frontman_runtime_same( 303, $cancel['status'], 'Cancel redirects locally.' );
+		frontman_runtime_assert( in_array( 'Location: ' . admin_url( 'plugins.php' ), $cancel['headers'], true ), 'Cancel ignores browser-supplied continuation and return URLs.' );
+		wp_cache_flush_runtime(); // admin-post consumed the proof in a separate PHP process.
+		$html = $render( 'pending', [ 'continuation' => 'checkout' ] );
+		frontman_runtime_assert( $html->evaluate( 'boolean(//form[input[@name="check_status"]]/button[normalize-space(.)="Check connection status"])' ), 'A pending save without a live proof offers only a status check, not another grant.' );
+	} finally {
+		if ( null === $old_cookie ) {
+			unset( $_COOKIE[ LOGGED_IN_COOKIE ] );
+		} else {
+			$_COOKIE[ LOGGED_IN_COOKIE ] = $old_cookie;
+		}
+	}
 	$home = get_option( 'home' );
 	try {
 		update_option( 'home', site_url( '/public-site' ) );
