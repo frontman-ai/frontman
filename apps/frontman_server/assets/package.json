@@ -5,5 +5,8 @@
 	"private": true,
 	"dependencies": {
 		"@frontman-ai/frontman-client": "workspace:*"
+	},
+	"devDependencies": {
+		"esbuild": "^0.28.1"
 	}
 }
