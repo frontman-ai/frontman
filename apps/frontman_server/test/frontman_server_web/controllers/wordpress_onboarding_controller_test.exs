@@ -95,7 +95,23 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
       destination =
         "https://studio.example/blog/wp-admin/plugin-install.php?tab=plugin-information&plugin=frontman-agentic-ai-editor"
 
-      assert redirected_to(launch, 303) == destination
+      case journey do
+        :generic ->
+          assert redirected_to(launch, 303) == destination
+
+        :handoff ->
+          link =
+            launch
+            |> html_response(200)
+            |> LazyHTML.from_document()
+            |> LazyHTML.query("#wordpress-launch")
+
+          assert LazyHTML.attribute(link, "href") == [destination]
+
+          assert LazyHTML.attribute(link, "data-marker") == [
+                   get_session(launch, :wordpress_launch_marker)
+                 ]
+      end
 
       waiting = poll.(launch)
       refute poll.(shown) == waiting
@@ -195,8 +211,15 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
 
     current = launch.(second, ref, "https://studio.example")
 
-    assert redirected_to(current, 303) ==
+    link =
+      current
+      |> html_response(200)
+      |> LazyHTML.from_document()
+      |> LazyHTML.query("#wordpress-launch")
+
+    assert LazyHTML.attribute(link, "href") == [
              "https://studio.example/wp-admin/admin.php?page=frontman&frontman_intent=assistant"
+           ]
 
     for stale <- ["", get_session(first, :connect_handoff)["ref"]] do
       rejected = launch.(current, stale, "https://other.example")
@@ -501,6 +524,40 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
     end
 
     assert conn |> get("/wordpress/connect/status") |> redirected_to() == "/users/log-in"
+  end
+
+  test "standalone, inactive, and existing-site accounts stay on the standard path", %{
+    conn: conn
+  } do
+    standalone = conn |> log_in_user(Accounts.user_fixture()) |> get("/wordpress/connect")
+    inactive = BillingFixtures.scope_with_blocked_access_fixture()
+    {control, _ref, _path} = assistant_site_form(conn, inactive.user)
+
+    for shown <- [standalone, control] do
+      assert LazyHTML.attribute(launch_form(shown), "target") == ["_blank"]
+      refute shown.resp_body =~ "Choose billing interval"
+    end
+
+    user = Accounts.user_fixture()
+    insert_site(user, "https://existing.example/wp-json/frontman/v1/tools")
+    {existing, _ref, _path} = assistant_site_form(conn, user)
+    assert existing.resp_body =~ ~s(id="checkout-plan")
+    assert PaperTiger.Test.requests(method: :post, path: "/v1/checkout/sessions") == []
+  end
+
+  defp assistant_site_form(conn, user) do
+    started =
+      conn |> recycle() |> log_in_user(user) |> get("/auth/mcp/workos?external_auth_id=setup")
+
+    path = redirected_to(started)
+    {started |> recycle() |> get(path), get_session(started, :connect_handoff)["ref"], path}
+  end
+
+  defp launch_form(conn) do
+    conn
+    |> html_response(200)
+    |> LazyHTML.from_document()
+    |> LazyHTML.query("#connect-site-launch")
   end
 
   defp insert_site(user, catalog) do

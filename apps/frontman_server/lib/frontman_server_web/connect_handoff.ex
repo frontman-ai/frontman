@@ -3,6 +3,7 @@ defmodule FrontmanServerWeb.ConnectHandoff do
   import Plug.Conn
 
   def init(opts), do: opts
+  def expires_at(%{"started_at" => started_at}), do: started_at + 900
 
   def setup([], _selected, _status), do: {:site, :site_required}
   def setup(_sites, nil, _status), do: {:site, :site_selection_required}
@@ -24,6 +25,39 @@ defmodule FrontmanServerWeb.ConnectHandoff do
   end
 
   def clear_intended_site(conn), do: delete_session(conn, :wordpress_setup_target)
+
+  def launching_tab?(conn) do
+    with expected when is_binary(expected) <- get_session(conn, :wordpress_launch_marker),
+         marker when is_binary(marker) <- conn.body_params["marker"] do
+      Plug.Crypto.secure_compare(expected, marker)
+    else
+      _ -> false
+    end
+  end
+
+  # Renewal clears browser state. Only restore an existing launch for its original account.
+  def restore_site_launch(conn, previous, user_id) do
+    with %{"user_id" => ^user_id, "ref" => ref} <- get_session(previous, :connect_handoff),
+         {{^user_id, ^ref}, _site} = target <- get_session(previous, :wordpress_setup_target),
+         marker when is_binary(marker) <- get_session(previous, :wordpress_launch_marker) do
+      conn
+      |> put_session(:wordpress_setup_target, target)
+      |> put_session(:wordpress_launch_marker, marker)
+    else
+      _ -> conn
+    end
+  end
+
+  def revoke_site_approval(conn) do
+    with %{user: %{id: user_id}} = scope <- conn.assigns[:current_scope],
+         %{"user_id" => ^user_id, "onboarding_attempt_id" => attempt} <-
+           get_session(conn, :connect_handoff),
+         marker when is_binary(marker) <- get_session(conn, :wordpress_launch_marker) do
+      FrontmanServer.WordPress.revoke_setup_approval(scope, attempt)
+    end
+
+    delete_session(conn, :wordpress_launch_marker)
+  end
 
   defp journey_key(conn, ref), do: {conn.assigns.current_scope.user.id, ref || ""}
 
@@ -53,8 +87,8 @@ defmodule FrontmanServerWeb.ConnectHandoff do
     case get_session(conn, :connect_handoff) do
       %{"user_id" => ^user_id, "ref" => ref, "started_at" => started_at} = pending
       when is_binary(ref) and is_integer(started_at) ->
-        age = System.system_time(:second) - started_at
-        if age >= 0 and age <= 900, do: {:ok, pending}, else: :error
+        now = System.system_time(:second)
+        if now in started_at..expires_at(pending), do: {:ok, pending}, else: :error
 
       _ ->
         :error

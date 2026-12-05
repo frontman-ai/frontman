@@ -20,7 +20,10 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
 
     path = ~p"/auth/mcp/workos/pending?#{%{ref: ref}}"
 
-    conn = put_session(conn, :connect_handoff, pending)
+    conn =
+      conn
+      |> ConnectHandoff.revoke_site_approval()
+      |> put_session(:connect_handoff, pending)
 
     if conn.assigns.current_scope do
       redirect(conn, to: path)
@@ -67,9 +70,9 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
          {:ok, site, destination} <-
            WordPress.setup_launch(params["site_url"], params["setup_action"]) do
       conn
+      |> ConnectHandoff.revoke_site_approval()
       |> ConnectHandoff.put_intended_site(ref, site)
-      |> put_status(:see_other)
-      |> redirect(external: destination)
+      |> launch_wordpress(ref, destination)
     else
       false ->
         expired(conn)
@@ -264,6 +267,18 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
       revision: revision(scope, sites, status, target),
       page_title: "Connect your WordPress site"
     )
+  end
+
+  defp launch_wordpress(conn, ref, destination) when ref in [nil, ""] do
+    conn |> put_status(:see_other) |> redirect(external: destination)
+  end
+
+  defp launch_wordpress(conn, _ref, destination) do
+    marker = :crypto.strong_rand_bytes(32) |> Base.url_encode64(padding: false)
+
+    conn
+    |> put_session(:wordpress_launch_marker, marker)
+    |> render(:launch, marker: marker, destination: destination, page_title: "Open WordPress")
   end
 
   defp selected_site(conn, id) do
