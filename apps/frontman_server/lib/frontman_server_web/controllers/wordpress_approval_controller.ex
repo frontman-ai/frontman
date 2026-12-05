@@ -32,7 +32,8 @@ defmodule FrontmanServerWeb.WordPressApprovalController do
              pending["onboarding_attempt_id"],
              installation,
              challenge,
-             ConnectHandoff.expires_at(pending)
+             ConnectHandoff.expires_at(pending),
+             continuation(conn, pending["ref"])
            ) do
       query = URI.encode_query(%{page: "frontman-assistant-approval", request: request})
 
@@ -76,6 +77,14 @@ defmodule FrontmanServerWeb.WordPressApprovalController do
   end
 
   def approve(conn, _), do: denied(conn)
+
+  defp continuation(conn, ref) do
+    case ConnectHandoff.same_tab_plan(conn, ref) do
+      {:ok, nil} -> "assistant"
+      {:ok, interval} when interval in [:monthly, :yearly] -> Atom.to_string(interval)
+      :error -> nil
+    end
+  end
 
   defp matching_launch(conn, site) when is_binary(site) do
     with {:ok, pending} <- ConnectHandoff.pending(conn),

@@ -1,0 +1,16 @@
+<Layouts.app flash={@flash} current_scope={@current_scope} focused>
+  <Layouts.connection title="Continuing setup" step={3}>
+    <:intro>Checking the connection you approved in WordPress.</:intro>
+    <.form
+      for={@form}
+      id="wordpress-returned"
+      action={~p"/wordpress/connect/returned"}
+      method="post"
+    >
+      <input type="hidden" name="marker" />
+    </.form>
+    <div id="wordpress-resume-recovery">
+      <a href={~p"/wordpress/connect"} class={Layouts.connection_button_class()}>Back to setup</a>
+    </div>
+  </Layouts.connection>
+</Layouts.app>

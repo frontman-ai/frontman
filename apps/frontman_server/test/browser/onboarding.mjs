@@ -37,7 +37,7 @@ try {
       for (const prefix of ["", "/blog"]) {
         for (const path of ["", "/", "/index.php", "/index.php/frontman/", "/frontman", "/wp-admin/", "/wp-admin/admin.php"]) {
           for (const [action, target] of [
-            ["open", "/wp-admin/admin.php?page=frontman&frontman_intent=assistant"],
+            ["open", "/wp-admin/plugins.php"],
             ["install", "/wp-admin/plugin-install.php?tab=plugin-information&plugin=frontman-agentic-ai-editor"],
           ]) {
             await page.locator("#connect-site-launch input[type=url]").fill(`https://localhost${prefix}${path}`)

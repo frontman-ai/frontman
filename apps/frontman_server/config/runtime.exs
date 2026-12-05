@@ -43,6 +43,10 @@ if env_boolean.("PHX_SERVER", false) do
   config :frontman_server, FrontmanServerWeb.Endpoint, server: true
 end
 
+config :frontman_server,
+       :wordpress_same_tab_setup,
+       env_boolean.("WORDPRESS_SAME_TAB_SETUP", false)
+
 config :frontman_server, cloak_key: env!("CLOAK_KEY", :string!)
 
 if config_env() != :test do
