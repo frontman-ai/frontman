@@ -1,14 +1,22 @@
 <Layouts.app flash={@flash} current_scope={@current_scope} focused>
   <Layouts.connection
-    page_heading="Turn your next customer conversation into a better sales page"
+    page_heading={
+      if @assistant_connection,
+        do: "Connect your WordPress site to your AI assistant",
+        else: "Turn your next customer conversation into a better sales page"
+    }
     title="Sign in or sign up for Frontman"
     assistant={@assistant_connection}
   >
     <:intro>
       <%= cond do %>
         <% @assistant_connection -> %>
-          If buyers keep asking what’s included, ask your assistant to add the answer beside your pricing.
-          Frontman makes the edit on your WordPress site, so visitors can decide whether the plan fits without waiting for a reply.
+          <p>New to Frontman? Choose an option below to create your account.</p>
+          <p id="assistant-requirements" class="mt-3">
+            You’ll need WordPress administrator access and an active Frontman plan or trial.
+            If you’re eligible for the {@trial_days}-day trial, you’ll need a payment method at checkout.
+            Creating an account does not start the trial.
+          </p>
         <% @embedded_request -> %>
           Continue to connect <strong class="break-all">{@embedded_request["origin"]}</strong>
           to your account.
@@ -60,12 +68,11 @@
       </div>
       <details
         :if={@assistant_connection}
-        id="assistant-requirements"
         class="text-sm leading-6 text-zinc-400"
       >
-        <summary class="cursor-pointer text-primary-200">Before you connect</summary>
+        <summary class="cursor-pointer text-primary-200">Which account should I use?</summary>
         <p class="mt-2">
-          Use the same account in WordPress and your assistant. Assistant tools require an active Frontman plan or eligible trial; no separate AI-provider API key is needed. Signing in does not start a subscription.
+          Use the same Frontman account in WordPress and your assistant. You don’t need a separate AI provider API key.
         </p>
       </details>
       <p class="text-xs leading-5 text-zinc-400">
