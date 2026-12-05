@@ -18,6 +18,7 @@ defmodule FrontmanServer.WordPress.SetupApproval do
     field(:expires_at, :integer)
     field(:receipt, :binary, redact: true)
     field(:connection_id, :binary_id)
+    field(:continuation, :string)
   end
 
   @invalid {:error, :invalid_approval}
@@ -28,10 +29,11 @@ defmodule FrontmanServer.WordPress.SetupApproval do
         site,
         challenge,
         deadline,
+        continuation,
         prove
       )
       when is_binary(user_id) and is_binary(attempt) and byte_size(attempt) in 16..512 and
-             is_integer(deadline) do
+             is_integer(deadline) and continuation in [nil, "assistant", "monthly", "yearly"] do
     now = System.system_time(:second)
 
     with true <- deadline > now,
@@ -45,7 +47,8 @@ defmodule FrontmanServer.WordPress.SetupApproval do
         site: site,
         request_hash: hash(request),
         challenge: digest,
-        expires_at: min(deadline, now + 600)
+        expires_at: min(deadline, now + 600),
+        continuation: continuation
       }
 
       # Keep receipts past the lifetime of the parent handoff, even if the grant expires first.
@@ -62,7 +65,23 @@ defmodule FrontmanServer.WordPress.SetupApproval do
     end
   end
 
-  def begin(_scope, _attempt, _site, _challenge, _deadline, _prove), do: @invalid
+  def begin(_scope, _attempt, _site, _challenge, _deadline, _continuation, _prove), do: @invalid
+
+  # A webhook or saved site alone is not consent for this return. Claim the continuation
+  # on the matching approved grant, once, before asking Stripe to open a checkout.
+  def consume_return(%Scope{user: %User{id: user_id}}, attempt, site, choice)
+      when choice in ["assistant", "monthly", "yearly"] do
+    query =
+      from(a in __MODULE__,
+        where: a.attempt_hash == ^hash(attempt) and a.user_id == ^user_id and a.site == ^site,
+        where: not is_nil(a.receipt) and not is_nil(a.connection_id) and a.continuation == ^choice
+      )
+
+    case Repo.update_all(live(query), [set: [continuation: "returned"]], log: false) do
+      {1, _} -> :ok
+      {0, _} -> @invalid
+    end
+  end
 
   def revoke(%Scope{} = scope, attempt) when is_binary(attempt) do
     from(a in __MODULE__,
@@ -181,6 +200,7 @@ defmodule FrontmanServer.WordPress.SetupApproval do
             site: ^row.site,
             request_hash: ^row.request_hash,
             challenge: ^row.challenge,
+            continuation: ^row.continuation,
             expires_at: ^row.expires_at
           ]
         ]
