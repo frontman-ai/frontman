@@ -11,17 +11,10 @@ defmodule FrontmanServer.Billing.StripeClient do
 
   @behaviour FrontmanServer.Billing.Client
 
-  alias FrontmanServer.Billing
   alias FrontmanServer.Billing.{Customer, StripeWebhookSignature}
 
   @impl true
-  def checkout_offers(opts) do
-    trial_days =
-      case Keyword.fetch!(opts, :trial_eligible) do
-        true -> Billing.trial_days()
-        false -> 0
-      end
-
+  def checkout_offers(trial_days: trial_days) do
     with {:ok, monthly} <- checkout_offer(:monthly, "month", trial_days),
          {:ok, yearly} <- checkout_offer(:yearly, "year", trial_days) do
       {:ok, [monthly, yearly]}
@@ -29,8 +22,8 @@ defmodule FrontmanServer.Billing.StripeClient do
   end
 
   @impl true
-  def start_checkout(user, customer, interval, return_urls, opts) do
-    params = checkout_session_params(user, customer, interval, return_urls, opts)
+  def start_checkout(user, customer, interval, return_urls, trial_days: trial_days) do
+    params = checkout_session_params(user, customer, interval, return_urls, trial_days)
 
     case Req.post(new(), url: "/checkout/sessions", form: params) do
       {:ok, %{status: status, body: body}} when status in 200..299 ->
@@ -161,7 +154,7 @@ defmodule FrontmanServer.Billing.StripeClient do
     end
   end
 
-  defp checkout_session_params(user, customer, interval, return_urls, opts) do
+  defp checkout_session_params(user, customer, interval, return_urls, trial_days) do
     base_params = [
       {"mode", "subscription"},
       {"payment_method_collection", "always"},
@@ -177,17 +170,13 @@ defmodule FrontmanServer.Billing.StripeClient do
       {"metadata[interval]", Atom.to_string(interval)}
     ]
 
-    customer_params(customer, user) ++ trial_params(opts) ++ base_params
+    customer_params(customer, user) ++ trial_params(trial_days) ++ base_params
   end
 
-  defp trial_params(opts) do
-    case Keyword.fetch!(opts, :trial_eligible) do
-      true ->
-        [{"subscription_data[trial_period_days]", Integer.to_string(Billing.trial_days())}]
+  defp trial_params(0), do: []
 
-      false ->
-        []
-    end
+  defp trial_params(days) when is_integer(days) and days > 0 do
+    [{"subscription_data[trial_period_days]", Integer.to_string(days)}]
   end
 
   defp customer_params(%Customer{stripe_customer_id: customer_id}, _user)

@@ -8,7 +8,6 @@ defmodule FrontmanServer.Billing.Subscriptions do
   @moduledoc "Scoped subscription lifecycle and access operations."
 
   alias FrontmanServer.Accounts.Scope
-  alias FrontmanServer.Billing
   alias FrontmanServer.Billing.{Customer, Subscription}
   alias FrontmanServer.Repo
 
@@ -44,14 +43,6 @@ defmodule FrontmanServer.Billing.Subscriptions do
 
       _subscription ->
         true
-    end
-  end
-
-  def start_checkout(%Scope{} = scope, interval, return_urls) when is_map(return_urls) do
-    if checkout_eligible?(scope) do
-      Billing.start_checkout(scope, interval, return_urls, trial_eligible: trial_eligible?(scope))
-    else
-      {:error, :subscription_already_active}
     end
   end
 
