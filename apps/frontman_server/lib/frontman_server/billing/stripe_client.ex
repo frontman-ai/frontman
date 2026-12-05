@@ -11,13 +11,14 @@ defmodule FrontmanServer.Billing.StripeClient do
 
   @behaviour FrontmanServer.Billing.Client
 
+  alias FrontmanServer.Billing
   alias FrontmanServer.Billing.{Customer, StripeWebhookSignature}
 
   @impl true
   def checkout_offers(opts) do
     trial_days =
       case Keyword.fetch!(opts, :trial_eligible) do
-        true -> stripe_config!(:trial_days)
+        true -> Billing.trial_days()
         false -> 0
       end
 
@@ -182,7 +183,7 @@ defmodule FrontmanServer.Billing.StripeClient do
   defp trial_params(opts) do
     case Keyword.fetch!(opts, :trial_eligible) do
       true ->
-        [{"subscription_data[trial_period_days]", Integer.to_string(stripe_config!(:trial_days))}]
+        [{"subscription_data[trial_period_days]", Integer.to_string(Billing.trial_days())}]
 
       false ->
         []
