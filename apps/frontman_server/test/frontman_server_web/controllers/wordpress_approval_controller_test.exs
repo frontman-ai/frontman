@@ -1,11 +1,12 @@
 defmodule FrontmanServerWeb.WordPressApprovalControllerTest do
   use FrontmanServerWeb.ConnCase, async: true
 
+  alias FrontmanServer.BillingFixtures
   alias FrontmanServer.Test.Fixtures.Accounts
 
   test "resume confirms the exact installation and requires both the session and the launching tab",
        %{conn: conn} do
-    owner = Accounts.user_fixture()
+    owner = BillingFixtures.scope_with_allowed_access_fixture().user
     start = conn |> log_in_user(owner) |> get("/auth/mcp/workos?external_auth_id=approval")
     %{"ref" => ref} = get_session(start, :connect_handoff)
     site = "https://studio.example/blog"
@@ -53,7 +54,7 @@ defmodule FrontmanServerWeb.WordPressApprovalControllerTest do
 
   test "signing back in on the return page restores the launch only for the original account",
        %{conn: conn} do
-    owner = Accounts.user_fixture()
+    owner = BillingFixtures.scope_with_allowed_access_fixture().user
     site = "https://studio.example"
 
     for login_user <- [owner, Accounts.user_fixture()] do

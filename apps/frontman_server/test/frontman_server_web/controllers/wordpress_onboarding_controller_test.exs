@@ -90,6 +90,7 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
         |> post("/wordpress/connect/launch",
           site_url: "https://studio.example/blog/wp-admin/",
           setup_action: "install",
+          interval: "monthly",
           ref: ref
         )
 
@@ -207,7 +208,12 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
     launch = fn conn, ref, site ->
       conn
       |> recycle()
-      |> post("/wordpress/connect/launch", ref: ref, site_url: site, setup_action: "open")
+      |> post("/wordpress/connect/launch",
+        ref: ref,
+        site_url: site,
+        setup_action: "open",
+        interval: "monthly"
+      )
     end
 
     current = launch.(second, ref, "https://studio.example")
@@ -526,15 +532,6 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
   end
 
   describe "same-tab assistant site setup" do
-    setup do
-      previous = Application.fetch_env!(:frontman_server, :wordpress_same_tab_setup)
-      Application.put_env(:frontman_server, :wordpress_same_tab_setup, true)
-
-      on_exit(fn ->
-        Application.put_env(:frontman_server, :wordpress_same_tab_setup, previous)
-      end)
-    end
-
     test "chooses an offered interval before leaving, without checkout or assistant consent", %{
       conn: conn
     } do

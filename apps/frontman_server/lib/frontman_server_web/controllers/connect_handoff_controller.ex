@@ -316,16 +316,16 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
   defp site_plan_offer(conn, _ref) do
     scope = conn.assigns.current_scope
 
-    # Check all owned sites, not just the intended installation shown by the checkpoint.
-    with true <- ConnectHandoff.same_tab_enabled?(),
-         [] <- WordPress.list_sites(scope) do
-      case Billing.subscription_access(scope) do
-        :none -> site_billing_intervals(scope)
-        {:allowed, _} -> :active_plan
-        {:inactive, _} -> :default
-      end
-    else
-      _ -> :default
+    case WordPress.list_sites(scope) do
+      [] ->
+        case Billing.subscription_access(scope) do
+          :none -> site_billing_intervals(scope)
+          {:allowed, _} -> :active_plan
+          {:inactive, _} -> :default
+        end
+
+      [_ | _] ->
+        :default
     end
   end
 
