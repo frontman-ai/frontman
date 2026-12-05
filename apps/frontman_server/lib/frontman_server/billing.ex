@@ -45,6 +45,11 @@ defmodule FrontmanServer.Billing do
   """
   defdelegate subscription_access(scope), to: Subscriptions, as: :access
 
+  @spec trial_days() :: non_neg_integer()
+  def trial_days do
+    Application.fetch_env!(:frontman_server, :stripe) |> Keyword.fetch!(:trial_days)
+  end
+
   defdelegate trial_eligible?(scope), to: Subscriptions
   defdelegate start_checkout(scope, interval, return_urls), to: Subscriptions
   defdelegate upsert_subscription(scope, customer, attrs), to: Subscriptions
