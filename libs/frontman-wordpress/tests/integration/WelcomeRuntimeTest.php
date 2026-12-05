@@ -208,7 +208,7 @@ try {
 			$metadata['return_url'] = 'https://other.example/return';
 			$metadata['request'] = $opaque_request;
 			frontman_runtime_same( null, Frontman_Assistant_Setup::confirmed_return_url( [ 'status' => 'pending' ] + $metadata ), 'A pending inspect cannot return to Frontman.' );
-			frontman_runtime_same( 'Connect this site' === $label ? null : $returned_url, Frontman_Assistant_Setup::confirmed_return_url( [ 'status' => 'approved' ] + $metadata ), 'Only a confirmed opt-in approval may return, to the exact Frontman endpoint with no parameters.' );
+			frontman_runtime_same( 'Connect this site' === $label ? null : $returned_url, Frontman_Assistant_Setup::confirmed_return_url( [ 'status' => 'approved' ] + $metadata ), 'Only a confirmed approval with a continuation may return, to the exact Frontman endpoint with no parameters.' );
 			$html = $render( 'pending', $metadata );
 			frontman_runtime_same( $label, $html->evaluate( 'string(//form/button[1])' ), 'Consent names only the inspected continuation.' );
 			frontman_runtime_same( admin_url( 'admin-post.php' ), $html->evaluate( 'string(//form[@method="post" and not(@target)]/@action)' ), 'Consent submits to WordPress in the existing tab.' );
