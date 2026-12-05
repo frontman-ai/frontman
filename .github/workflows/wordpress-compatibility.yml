@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "libs/frontman-preview-bridge/**"
+      - "libs/frontman-client/**"
       - "libs/frontman-protocol/**"
       - "libs/frontman-astro-browser/**"
       - "libs/client/**"
@@ -25,6 +26,7 @@ on:
       - main
     paths:
       - "libs/frontman-preview-bridge/**"
+      - "libs/frontman-client/**"
       - "libs/frontman-protocol/**"
       - "libs/frontman-astro-browser/**"
       - "libs/client/**"
