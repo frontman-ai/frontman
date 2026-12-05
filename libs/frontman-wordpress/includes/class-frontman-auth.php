@@ -108,6 +108,49 @@ class Frontman_Auth {
 	}
 
 	/**
+	 * Issue an administrator's MCP Application Password after the caller has
+	 * checked explicit consent and its browser nonce. Keep the UUID local so
+	 * the caller can revoke exactly this password on a confirmed save failure.
+	 *
+	 * @return array|\WP_Error Credential fields and local UUID, or a safe error.
+	 */
+	public static function create_mcp_credential( string $name = 'Frontman MCP' ) {
+		$auth = self::check();
+		if ( is_wp_error( $auth ) ) {
+			return $auth;
+		}
+		$user = wp_get_current_user();
+		$site_url = get_option( 'siteurl' );
+		$parts = is_string( $site_url ) ? wp_parse_url( $site_url ) : false;
+		if ( ! is_ssl() ) {
+			return new WP_Error( 'frontman_https_required', 'Open this WordPress site over HTTPS before connecting.', [ 'status' => 403 ] );
+		}
+		if ( ! is_array( $parts ) || 'https' !== ( $parts['scheme'] ?? '' ) || empty( $parts['host'] )
+			|| isset( $parts['user'] ) || isset( $parts['pass'] ) || isset( $parts['query'] ) || isset( $parts['fragment'] ) ) {
+			return new WP_Error( 'frontman_invalid_site_url', 'Check the HTTPS WordPress Address in Settings > General.', [ 'status' => 403 ] );
+		}
+		if ( ! current_user_can( 'create_app_password', $user->ID )
+			|| ! wp_is_application_passwords_available_for_user( $user ) ) {
+			return new WP_Error( 'frontman_application_passwords_unavailable', 'WordPress Application Passwords are unavailable for your account. Ask your site administrator.', [ 'status' => 403 ] );
+		}
+		$password = WP_Application_Passwords::create_new_application_password( $user->ID, [ 'name' => $name ] );
+		if ( is_wp_error( $password ) ) {
+			return new WP_Error( 'frontman_password_creation_failed', 'Could not create an Application Password. Try again or ask your site administrator.', [ 'status' => 500 ] );
+		}
+		update_option( 'frontman_mcp_enabled', true );
+		if ( ! Frontman_Sentry::sanitize_enabled( get_option( 'frontman_mcp_enabled', false ) ) ) {
+			return new WP_Error( 'frontman_mcp_enable_failed', 'Could not enable MCP access. Check the Frontman settings in WordPress.', [ 'status' => 500, 'uuid' => $password[1]['uuid'] ] );
+		}
+		return [
+			'uuid'        => $password[1]['uuid'],
+			'credentials' => [
+				'username' => $user->user_login,
+				'password' => $password[0],
+			],
+		];
+	}
+
+	/**
 	 * Create a nonce for authenticated Frontman browser requests.
 	 */
 	public static function create_nonce(): string {
