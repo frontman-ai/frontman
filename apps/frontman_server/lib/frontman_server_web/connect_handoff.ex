@@ -73,6 +73,7 @@ defmodule FrontmanServerWeb.ConnectHandoff do
     case assistant_connection do
       true ->
         conn
+        |> assign(:trial_days, FrontmanServer.Billing.trial_days())
         |> put_resp_header("cache-control", "no-store")
         |> put_resp_header("referrer-policy", "no-referrer")
 
