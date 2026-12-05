@@ -51,15 +51,25 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
 
   test "assistant login context requires a live session-backed handoff", %{conn: conn} do
     generic = get(conn, "/users/log-in?from=chatgpt")
-    refute html_response(generic, 200) =~ ~s(id="assistant-requirements")
+    generic_page = html_response(generic, 200)
+    assert generic_page =~ "Turn your next customer conversation into a better sales page"
+    refute generic_page =~ ~s(id="assistant-requirements")
     conn = get(conn, "/auth/mcp/workos?external_auth_id=private-request")
     pending = get_session(conn, :connect_handoff)
     conn = conn |> recycle() |> get("/users/log-in")
     page = html_response(conn, 200)
-    assert page =~ "Turn your next customer conversation into a better sales page"
+    document = LazyHTML.from_document(page)
+
+    assert LazyHTML.query(document, "h1") |> LazyHTML.text() =~
+             "Connect your WordPress site to your AI assistant"
+
+    requirements = LazyHTML.query(document, "#assistant-requirements") |> LazyHTML.text()
+    assert requirements =~ "WordPress administrator access"
+    assert requirements =~ "7-day trial"
+    assert requirements =~ "payment method at checkout"
+    assert requirements =~ "Creating an account does not start the trial"
+    assert LazyHTML.query(document, "details #assistant-requirements") |> LazyHTML.to_tree() == []
     assert page =~ "Continue with email"
-    assert page =~ "no separate AI-provider API key"
-    assert page =~ "active Frontman plan or eligible trial"
     assert page =~ "Continue with Google"
     assert page =~ "Continue with GitHub"
     refute page =~ "private-request"
