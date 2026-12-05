@@ -8,10 +8,10 @@ import {signInFixture} from "./fixture-auth.mjs";
 const base = new URL(process.argv[2]);
 assert.equal(base.hostname, "127.0.0.1");
 assert.equal(process.env.MIX_ENV, "test");
-const suffix = process.env.MIX_TEST_DB_SUFFIX!;
+const suffix = process.env.MIX_TEST_DB_SUFFIX;
 assert.match(suffix, /^_onboarding_browser_[0-9a-f]{16}$/);
 
-function saveConnection(installation: "other" | "blog") {
+function saveConnection(installation) {
   execFileSync("mix", ["run", "--no-start", "--no-compile", "-e", `
     alias FrontmanServer.{Repo, Vault}
     config = Repo.config()
@@ -42,7 +42,7 @@ try {
   await page.goto(new URL("/auth/mcp/workos?external_auth_id=installation-checkpoint", base).href);
   await signInFixture(page, base, process.env.ONBOARDING_TEST_EMAIL, process.env.ONBOARDING_TEST_PASSWORD);
   await page.getByLabel("WordPress site URL").fill("https://studio.example/blog");
-  assert.equal(await page.locator("#connect-site-launch").evaluate((form: HTMLFormElement) => form.checkValidity()), true);
+  assert.equal(await page.locator("#connect-site-launch").evaluate(form => form.checkValidity()), true);
   const [popup] = await Promise.all([
     page.context().waitForEvent("page"),
     page.context().waitForEvent("request", r => r.url().startsWith("https://studio.example/blog/wp-admin/")),
