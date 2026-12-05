@@ -9,9 +9,6 @@ defmodule FrontmanServerWeb.UserSessionHTML do
 
   embed_templates "user_session_html/*"
 
-  defp trial_days,
-    do: Application.fetch_env!(:frontman_server, :stripe) |> Keyword.fetch!(:trial_days)
-
   attr :request, :map, default: nil
 
   def embedded_request(assigns) do

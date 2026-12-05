@@ -74,7 +74,9 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
     assert page =~ "Continue with GitHub"
     refute page =~ "private-request"
     invalid = post(conn, ~p"/auth/email", email: "not-an-email")
-    assert html_response(invalid, 422) =~ "Enter a valid email address"
+    invalid_page = html_response(invalid, 422)
+    assert invalid_page =~ "Enter a valid email address"
+    assert invalid_page =~ "7-day trial"
     assert get_session(invalid, :connect_handoff) == pending
     expired = Map.put(pending, "started_at", System.system_time(:second) - 901)
 
