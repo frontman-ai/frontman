@@ -15,7 +15,7 @@ module Fixture = {
         setStatus(_ => "pending")
         Client__EmbeddedAuthPopup.start(
           ~loginUrl="https://localhost:4002/users/log-in",
-          ~onSuccess=() => setStatus(_ => "complete"),
+          ~onSuccess=_token => setStatus(_ => "complete"),
           ~onError=_ => setStatus(_ => "failed"),
         )->ignore
       }}>

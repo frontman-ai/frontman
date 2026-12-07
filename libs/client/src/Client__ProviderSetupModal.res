@@ -5,17 +5,17 @@ module Dialog = Client__UI__Dialog
 let make = (
   ~open_: bool,
   ~onOpenSettings: unit => unit,
-  ~onConnectAssistant: option<unit => unit>=?,
+  ~showAgentGuide=false,
 ) => {
   <Dialog open_ onOpenChange={(_, _) => ()}>
     <Dialog.Content
-      className={onConnectAssistant->Option.isSome
+      className={showAgentGuide
         ? "frontman-onboarding sm:max-w-3xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 sm:p-8 gap-6 text-foreground ring-border"
         : "sm:max-w-md"}
       showCloseButton=false
     >
-      {switch onConnectAssistant {
-      | Some(connectAssistant) =>
+      {switch showAgentGuide {
+      | true =>
         <>
           <Dialog.Header className="gap-3">
             <Dialog.Title
@@ -48,12 +48,14 @@ let make = (
                   <p className="text-xs text-muted-foreground leading-relaxed">
                     {React.string("No additional AI API key needed for Frontman.")}
                   </p>
-                  <Button
-                    className="mt-4 h-11 w-full hover:bg-onboarding-primary-hover"
-                    onClick={_ => connectAssistant()}
+                  <a
+                    href="https://frontman.sh/docs/wordpress/connect-agent/#2-connect-your-assistant"
+                    className={Button.buttonVariants(
+                      ~className="mt-4 h-11 w-full hover:bg-onboarding-primary-hover",
+                    )}
                   >
                     {React.string("Connect your agent")}
-                  </Button>
+                  </a>
                 </div>
               </section>
               <section
@@ -98,7 +100,7 @@ let make = (
             </p>
           </div>
         </>
-      | None =>
+      | false =>
         <>
           <Dialog.Header>
             <Dialog.Title>

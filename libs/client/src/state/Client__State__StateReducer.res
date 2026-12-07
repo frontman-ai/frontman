@@ -113,12 +113,16 @@ let clearConnectionState = (state: state) => {
   {
     ...clearPendingQuestions(state),
     wordPressConnectionStatus: WordPressNotChecked,
+    wordPressSignInLink: switch state.wordPressSignInLink {
+    | SignInLinkPending(_) as pending => pending
+    | _ => NoSignInLink
+    },
     wordPressConnectionRequestId: state.wordPressConnectionRequestId + 1,
     billingStatus: Client__Billing.NotLoaded,
     billingFlow: Client__Billing.Idle,
     billingAbortController: None,
     billingStatusAbortController: None,
-    settingsModalTab: state.wordPressAssistantSetupSelected && !state.wordPressAssistantArrival ? Some(General) : None,
+    settingsModalTab: None,
   }->StateReducer.update(
     ~sideEffects=[
       AbortBillingRequest(state.billingAbortController),
@@ -135,6 +139,35 @@ let rec next = (state: state, action) => {
     | None => {...state, wordPressLoginRecovery: Some({loginUrl: loginUrl})}->StateReducer.update
     }
   | ReloadAfterWordPressLogin => state->StateReducer.update(~sideEffects=[ReloadFrontman])
+  | WordPressSignedIn(session) =>
+    switch (state.connection, Selectors.wordPressSignInSignal(state)) {
+    | (Some({config}), Some(signal))
+      if signal === session.signal && !signal.aborted && !state.wordPressAssistantArrival =>
+      let (state, effects) = next(state, ConnectionAction(RetryAuthentication))
+      switch (state.wordPressPendingMutation, state.wordPressCredentialWarning) {
+      | (None, false) =>
+        let requestId = state.wordPressConnectionRequestId + 1
+        {
+          ...state,
+          wordPressSignInLink: SignInLinkPending(requestId),
+          wordPressConnectionRequestId: requestId,
+          wordPressConnectionStatus: WordPressChecking,
+          wordPressPendingMutation: Some(requestId),
+        }->StateReducer.update(~sideEffects=Array.concat(effects, [
+          WordPressConnectionEffect({
+            apiBaseUrl: Connection.apiBaseUrlFromLoginUrl(config.acp.loginUrl),
+            requestId,
+            operation: LinkAtSignIn(session),
+          }),
+        ]))
+      | _ =>
+        {
+          ...state,
+          wordPressSignInLink: SignInLinkFailed("Check the previous connection attempt before trying again."),
+        }->StateReducer.update(~sideEffects=effects)
+      }
+    | _ => state->StateReducer.update
+    }
   | InitializeConnection(config) =>
     next(
       {...state, connection: Some(Connection.initialState(config))},
@@ -572,17 +605,11 @@ let rec next = (state: state, action) => {
 
   | SetSettingsModalTab({tab}) => {...state, settingsModalTab: tab}->StateReducer.update
   | StartWordPressAssistantArrival =>
-    {...state, wordPressAssistantArrival: true, wordPressAssistantSetupSelected: true, settingsModalTab: None}->StateReducer.update
+    {...state, wordPressAssistantArrival: true, settingsModalTab: None}->StateReducer.update
   | OpenFrontmanEditor(href) =>
     let url = WebAPI.URL.make(~url=href)
     url.searchParams->WebAPI.URLSearchParams.delete(~name="frontman_intent")
     state->StateReducer.update(~sideEffects=[NavigateFrontman(url.href)])
-  | OpenWordPressAssistantSetup =>
-    {
-      ...state,
-      wordPressAssistantSetupSelected: true,
-      settingsModalTab: Some(General),
-    }->StateReducer.update
   | RequestBilling(request) =>
     switch (Selectors.apiBaseUrl(state), request, state.billingFlow) {
     | (None, _, _) | (_, Checkout(_) | CustomerPortal, Opening | AwaitingCheckout) =>
@@ -720,6 +747,17 @@ let rec next = (state: state, action) => {
     }
     let state = {
       ...state,
+      wordPressSignInLink: switch (state.wordPressSignInLink, current, status) {
+      | (SignInLinkPending(id), true, WordPressLinked(_)) if id == requestId && credentialRisk =>
+        SiteLinkedAtSignIn
+      | (SignInLinkPending(id), false, _) if id == requestId && credentialRisk =>
+        SignInLinkFailed("Sign-in changed during a connection attempt. Check your WordPress profile for an unintended Application Password.")
+      | (SignInLinkPending(id), true, WordPressConnectionFailed(message)) if id == requestId =>
+        SignInLinkFailed(message)
+      | (SignInLinkPending(id), _, _) if id == requestId => NoSignInLink
+      | (_, true, WordPressLinked(_)) if mutationFinished => NoSignInLink
+      | _ => state.wordPressSignInLink
+      },
       wordPressPendingMutation: mutationFinished ? None : state.wordPressPendingMutation,
       wordPressCredentialWarning: state.wordPressCredentialWarning ||
       (credentialRisk && (!current || result->Result.isError)),

@@ -27,13 +27,15 @@ Use staging and backups before edits. Read [WordPress MCP permissions and revoca
 
 ## 1. Connect your WordPress site
 
-1. As a WordPress administrator, open **Frontman** and sign in with the Frontman account you use for your assistant.
-2. Choose **Connect your agent** or open **Settings → General**. Select **Connect this site**.
-3. Check that your site appears on the [connection setup page](https://api.frontman.sh/wordpress/connect).
+As a WordPress administrator, open **Frontman** and sign in with the Frontman account you use for your assistant.
+Sign-in links the site to that account. If you [disabled MCP access](/docs/wordpress/permissions/#disable-mcp-access), sign-in leaves it off and does not link the site.
 
-**Different button?** **Enable MCP and connect** links an unconnected site; **Enable MCP** restores MCP access for a saved connection.
+Check that your site appears on the [connection setup page](https://api.frontman.sh/wordpress/connect).
+If the editor shows **Connect your agent**, that link opens the assistant instructions below.
 
-If a provider prompt blocks setup, choose **Connect AI provider**, then **General**. No key is required.
+**Manual setup:** If your site is missing, open **Settings → General** in the Frontman editor and select **Connect this site**.
+If the chooser is open, use **Edit in Frontman** to reach Settings. In older versions, choose **Connect AI provider**. No key is required.
+If you want to restore disabled access, choose **Enable MCP and connect** for an unlinked site or **Enable MCP** for a saved connection.
 
 ## 2. Connect your assistant
 

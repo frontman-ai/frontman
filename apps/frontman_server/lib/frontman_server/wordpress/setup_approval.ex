@@ -22,6 +22,13 @@ defmodule FrontmanServer.WordPress.SetupApproval do
   end
 
   @invalid {:error, :invalid_approval}
+  @returns %{
+    "assistant" => :assistant,
+    "monthly" => {:checkout, :monthly},
+    "yearly" => {:checkout, :yearly}
+  }
+  @choices Map.keys(@returns)
+  @stored Map.put(Map.new(@returns, fn {stored, next} -> {next, stored} end), :standard, nil)
 
   def begin(
         %Scope{user: %User{id: user_id}},
@@ -29,14 +36,15 @@ defmodule FrontmanServer.WordPress.SetupApproval do
         site,
         challenge,
         deadline,
-        continuation,
+        next,
         prove
       )
       when is_binary(user_id) and is_binary(attempt) and byte_size(attempt) in 16..512 and
-             is_integer(deadline) and continuation in [nil, "assistant", "monthly", "yearly"] do
+             is_integer(deadline) do
     now = System.system_time(:second)
 
     with true <- deadline > now,
+         {:ok, continuation} <- Map.fetch(@stored, next),
          {:ok, ^site} <- Installation.from_input(site),
          {:ok, digest} <- decode_secret(challenge) do
       request = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
@@ -69,19 +77,22 @@ defmodule FrontmanServer.WordPress.SetupApproval do
 
   # A webhook or saved site alone is not consent for this return. Claim the continuation
   # on the matching approved grant, once, before asking Stripe to open a checkout.
-  def consume_return(%Scope{user: %User{id: user_id}}, attempt, site, choice)
-      when choice in ["assistant", "monthly", "yearly"] do
+  def consume_return(%Scope{user: %User{id: user_id}}, attempt, site)
+      when is_binary(user_id) and is_binary(attempt) and is_binary(site) do
     query =
       from(a in __MODULE__,
         where: a.attempt_hash == ^hash(attempt) and a.user_id == ^user_id and a.site == ^site,
-        where: not is_nil(a.receipt) and not is_nil(a.connection_id) and a.continuation == ^choice
+        where: not is_nil(a.receipt) and not is_nil(a.connection_id),
+        where: a.continuation in @choices
       )
 
-    case Repo.update_all(live(query), [set: [continuation: "returned"]], log: false) do
-      {1, _} -> :ok
-      {0, _} -> @invalid
-    end
+    with_live_lock(query, fn approval ->
+      approval |> Ecto.Changeset.change(continuation: "returned") |> Repo.update!(log: false)
+      {:ok, Map.fetch!(@returns, approval.continuation)}
+    end)
   end
+
+  def consume_return(_scope, _attempt, _site), do: @invalid
 
   def revoke(%Scope{} = scope, attempt) when is_binary(attempt) do
     from(a in __MODULE__,
@@ -131,36 +142,28 @@ defmodule FrontmanServer.WordPress.SetupApproval do
   end
 
   def finish(approval, receipt, candidate) do
-    Repo.transact(fn ->
-      # The catalog probe runs outside this transaction. Recheck the exact reservation and
-      # the wall clock *after* obtaining the lock; a waiting request may already be stale.
-      locked =
-        from(a in __MODULE__, where: a.request_hash == ^approval.request_hash, lock: "FOR UPDATE")
-        |> Repo.one(log: false)
-
-      now = System.system_time(:second)
-
-      case locked do
-        nil ->
-          @invalid
-
-        %{expires_at: expiry} when expiry <= now ->
-          @invalid
-
-        %{receipt: ^receipt, connection_id: id} when is_binary(id) ->
-          {:ok, id}
-
-        %{receipt: nil} ->
-          persist(locked, receipt, candidate)
-
-        _ ->
-          @invalid
-      end
+    with_live_lock(where(__MODULE__, request_hash: ^approval.request_hash), fn
+      %{receipt: ^receipt, connection_id: id} when is_binary(id) -> {:ok, id}
+      %{receipt: nil} = pending -> persist(pending, receipt, candidate)
+      _ -> @invalid
     end)
     |> case do
       {:ok, :rejected} -> {:error, :connection_failed}
       result -> result
     end
+  end
+
+  defp with_live_lock(query, fun) do
+    Repo.transact(fn ->
+      row = Repo.one(lock(query, "FOR UPDATE"), log: false)
+      # Read the clock after obtaining the lock: a waiting request may have expired.
+      now = System.system_time(:second)
+
+      case row do
+        %{expires_at: expiry} when expiry > now -> fun.(row)
+        _ -> @invalid
+      end
+    end)
   end
 
   defp persist(approval, receipt, {:ok, changeset}) do

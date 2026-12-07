@@ -198,16 +198,17 @@ testAsync(
         }
       })
       await page->goto(origin ++ "/index.php/frontman")
-      let assistant = page->locator("button:text-is('Connect your agent')")
+      let assistant = page->locator("a:text-is('Connect your agent')")
       await assistant->waitFor
-      await page->locator("button:focus:text-is('Connect your agent')")->waitFor
+      await page->locator("a:focus:text-is('Connect your agent')")->waitFor
       await assistant->press("Tab")
       await page->locator("button:focus:text-is('Edit in Frontman')")->waitFor
       await page->locator("button:text-is('Edit in Frontman')")->press("Tab")
-      await page->locator("button:focus:text-is('Connect your agent')")->waitFor
+      await page->locator("a:focus:text-is('Connect your agent')")->waitFor
       await assistant->press("Shift+Tab")
       await page->locator("button:focus:text-is('Edit in Frontman')")->waitFor
-      await assistant->click
+      await page->locator("button:text-is('Edit in Frontman')")->click
+      await page->locator("button:has-text('General')")->click
       await page->locator("button:has-text('Enable MCP and connect')")->waitFor
       t->expect(await page->locator("input[type='password']")->count)->Expect.toBe(0)
       let closeSettings = async () => {
@@ -219,9 +220,6 @@ testAsync(
         ->Expect.toBe(1)
         t->expect((await page->locator("[contenteditable='false']")->count) > 0)->Expect.toBe(true)
       }
-      await closeSettings()
-      await page->locator("[aria-label='Settings']")->click
-      await page->locator("button:has-text('General')")->click
       let settings = async () => {
         await page
         ->locator("fieldset.contents:not([disabled])")

@@ -69,7 +69,7 @@ class Frontman_UI {
 		?>
 		<div class="notice notice-info">
 			<h2><?php esc_html_e( 'Frontman is active. Start here.', 'frontman-agentic-ai-editor' ); ?></h2>
-			<p><?php esc_html_e( 'If you started in your AI assistant, choose Continue assistant setup. No additional AI provider key is needed for ChatGPT.', 'frontman-agentic-ai-editor' ); ?></p>
+			<p><?php esc_html_e( 'If you started in your AI assistant, choose Continue assistant setup. Your assistant supplies the model; Frontman does not need a separate provider key.', 'frontman-agentic-ai-editor' ); ?></p>
 			<p><?php esc_html_e( 'To use the editor, choose Open Frontman and connect a supported AI provider. Separate provider charges may apply.', 'frontman-agentic-ai-editor' ); ?></p>
 			<p><?php esc_html_e( 'Frontman can change your live site. Make a current backup and use staging for higher-risk changes.', 'frontman-agentic-ai-editor' ); ?></p>
 			<p><a class="button button-primary" href="<?php echo esc_url( self::url( '/frontman' ) ); ?>"><?php esc_html_e( 'Open Frontman', 'frontman-agentic-ai-editor' ); ?></a></p>

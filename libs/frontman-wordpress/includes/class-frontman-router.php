@@ -136,8 +136,8 @@ class Frontman_Router {
 					$this->handle_tool_call( $body );
 					exit;
 
-				case $method === 'POST' && $sub_path === 'mcp/connect':
-					$this->handle_mcp_connect();
+				case $method === 'POST' && in_array( $sub_path, [ 'mcp/connect', 'mcp/connect-if-enabled' ], true ):
+					$this->handle_mcp_connect( 'mcp/connect' === $sub_path );
 					exit;
 
 				case $method === 'POST' && in_array( $sub_path, [ 'mcp/enable', 'mcp/disable' ], true ):
@@ -382,15 +382,12 @@ class Frontman_Router {
 	/**
 	 * Create a credential only for an authorized browser approval request.
 	 */
-	private function handle_mcp_connect(): void {
+	private function handle_mcp_connect( bool $enable_mcp ): void {
 		header( 'Cache-Control: no-store, private' );
-		$issued = Frontman_Auth::create_mcp_credential();
+		$issued = Frontman_Auth::create_mcp_credential( 'Frontman MCP', $enable_mcp );
 		if ( is_wp_error( $issued ) ) {
 			$data = $issued->get_error_data();
-			$body = [ 'code' => $issued->get_error_code(), 'error' => $issued->get_error_message() ];
-			if ( isset( $data['uuid'] ) ) {
-				$body['credential_created'] = true;
-			}
+			$body = [ 'code' => $issued->get_error_code(), 'error' => $issued->get_error_message(), 'credential_created' => isset( $data['uuid'] ) ];
 			wp_send_json( $body, $data['status'] );
 		}
 		wp_send_json( self::mcp_endpoints() + $issued['credentials'] );

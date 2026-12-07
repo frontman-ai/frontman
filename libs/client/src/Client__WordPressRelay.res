@@ -2,7 +2,7 @@ module Relay = FrontmanAiFrontmanClient.FrontmanClient__Relay
 
 @new external makeHeaders: option<WebAPI.HeadersInit.t> => WebAPI.FetchTypes.headers = "Headers"
 
-let makeConfig = (~baseUrl, ~nonce: option<string>, ~onAuthenticationRequired=?) => {
+let makeConfig = (~baseUrl, ~nonce: option<string>, ~onAuthenticationRequired=?, ~isCurrent=() => true) => {
   let nonce = ref(nonce)
   let fetch = async (url, init: WebAPI.FetchTypes.requestInit) => {
     let headers = makeHeaders(init.headers)
@@ -22,7 +22,7 @@ let makeConfig = (~baseUrl, ~nonce: option<string>, ~onAuthenticationRequired=?)
     | (403, Some(replacement)) if replacement->String.trim != "" =>
       let failure = await Relay.readHttpError(response->WebAPI.Response.clone)
       switch failure.code {
-      | Some("frontman_missing_nonce" | "frontman_invalid_nonce") =>
+      | Some("frontman_missing_nonce" | "frontman_invalid_nonce") if isCurrent() =>
         nonce := Some(replacement)
         headers->WebAPI.Headers.set(~name="X-WP-Nonce", ~value=replacement)
         await WebAPI.Fetch.fetch(url, ~init)
@@ -38,8 +38,8 @@ let makeConfig = (~baseUrl, ~nonce: option<string>, ~onAuthenticationRequired=?)
         let aborted =
           init.signal->Option.flatMap(Null.toOption)->Option.mapOr(false, signal => signal.aborted)
         switch aborted {
-        | false => notify()
-        | true => ()
+        | false if isCurrent() => notify()
+        | _ => ()
         }
       | _ => ()
       }

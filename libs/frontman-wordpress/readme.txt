@@ -199,10 +199,6 @@ This plugin and the hosted Frontman service connect to these external services:
 **Frontman Client and API**
 The plugin loads its interface from `app.frontman.sh` and connects to `api.frontman.sh`. Frontman processes prompts, relevant site or store content, tool results, and stored task history to run the agent. SEO tool results can include stored title and description overrides from authorized drafts and private content. Author lookup results can include account IDs, logins, and display names in request context and task history. Stored provider credentials use server-side encryption.
 
-**Continue assistant setup** sends the WordPress site address and a temporary setup challenge to Frontman. WordPress shows the requesting Frontman account before asking for approval. If you approve the connection, WordPress enables MCP access and sends Frontman the tool endpoint URLs, your WordPress username, and a new Application Password over HTTPS. The password grants your account permissions across the WordPress REST API. Disabling MCP does not revoke it. To revoke the password, go to **Users → Profile → Application Passwords**.
-
-If the approval button says **Connect site and continue** or **Connect site and continue to checkout**, WordPress returns to Frontman in the same tab after it confirms the site was saved. **Connect this site** keeps the confirmation in WordPress.
-
 * Services: [Client](https://app.frontman.sh), [API](https://api.frontman.sh)
 * Provider: Frontman AI
 * Policies: [Terms](https://frontman.sh/terms/), [Privacy](https://frontman.sh/privacy/)

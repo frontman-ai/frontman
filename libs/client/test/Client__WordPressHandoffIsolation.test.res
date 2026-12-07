@@ -10,6 +10,11 @@ open FrontmanBindings.Bindings__Test__Playwright
 external routeContextSocket: (context, string, webSocketRoute => unit) => promise<unit> =
   "routeWebSocket"
 @send external waitForPopup: (page, @as("popup") _) => promise<page> = "waitForEvent"
+@send external waitForRequest: (page, string) => promise<request> = "waitForRequest"
+@send external navigationRequest: request => bool = "isNavigationRequest"
+@send external requestMethod: request => string = "method"
+@send external responseRequest: response => request = "request"
+@send external onResponse: (page, @as("response") _, response => unit) => unit = "on"
 
 let fixtureOrigin = env => {
   let url = WebAPI.URL.make(~url=Process.env->Dict.get(env)->Option.getOrThrow)
@@ -21,7 +26,7 @@ let fixtureOrigin = env => {
 
 let directory = Process.env->Dict.get("FRONTMAN_WP_RUNTIME_DIRECTORY")
 testAsync(
-  "WordPress-first embedded sign-in leaves an assistant handoff pending in another tab",
+  "WordPress-first sign-in links once before the chooser and keeps the assistant handoff pending",
   ~skip=directory->Option.isNone,
   ~timeout=120000,
   async t => {
@@ -42,9 +47,24 @@ testAsync(
       | _ => failwith("Could not load private browser state for the handoff isolation fixture.")
       }
       context->setDefaultTimeout(30000)
+      let grants = ref(0)
+      let saves = ref(0)
+      let connectionUrl = api ++ "/api/wordpress/connections"
       await context->routeContext("**/*", async route => {
-        let origin = WebAPI.URL.make(~url=route->request->requestUrl).origin
-        switch origin == api || origin == wordpress {
+        let req = route->request
+        let url = WebAPI.URL.make(~url=req->requestUrl)
+        if req->requestMethod == "POST" {
+          let grant = ["/frontman/mcp/connect", "/frontman/mcp/connect-if-enabled"]->Array.some(
+            suffix => url.pathname->String.endsWith(suffix),
+          )
+          if url.origin == wordpress && grant {
+            grants := grants.contents + 1
+          }
+          if req->requestUrl == connectionUrl {
+            saves := saves.contents + 1
+          }
+        }
+        switch url.origin == api || url.origin == wordpress {
         | true => await route->continueRequest
         | false => await route->abort
         }
@@ -68,8 +88,19 @@ testAsync(
       let email = (await assistant->locator("#connect-account")->textContent)->String.trim
 
       let editor = await context->newTab
-      await editor->goto(wordpress ++ "/index.php/frontman")
-      let signIn = editor->locator("a:text-is('Sign in')")
+      let saved = ref(false)
+      editor->onResponse(res => {
+        let req = res->responseRequest
+        if req->requestMethod == "POST" && req->requestUrl == connectionUrl {
+          saved := res->responseStatus == 200
+        }
+      })
+      let editorUrl = wordpress ++ "/index.php/frontman"
+      await editor->goto(editorUrl)
+      let signIn = editor->locator("a[target='frontman-embedded-auth']")
+      await editor->locator("[role=dialog]:has-text('Application Password')")->waitFor
+      t->expect(grants.contents)->Expect.toBe(0)
+      t->expect(saves.contents)->Expect.toBe(0)
       let (popup, ()) = await Promise.all2((editor->waitForPopup, signIn->click))
       let continueAs = popup->locator("#embedded-connect-form button[type=submit]")
       await continueAs->waitFor
@@ -78,16 +109,46 @@ testAsync(
       await continueAs->click
       await popup->locator("h1:text-is('Authorization complete')")->waitFor
 
-      await editor->locator("button:text-is('Connect your agent')")->waitFor
+      let docs = editor->locator("a:text-is('Connect your agent')")
+      await docs->waitFor
       await editor->locator("button:text-is('Edit in Frontman')")->waitFor
+      t->expect(saved.contents)->Expect.toBe(true)
+      t->expect(grants.contents)->Expect.toBe(1)
+      t->expect(saves.contents)->Expect.toBe(1)
       t->expect(WebAPI.URL.make(~url=editor->pageUrl).origin)->Expect.toBe(wordpress)
       t
       ->expect(await editor->locator("#hosted-setup, [aria-label='WordPress assistant connection']")->count)
       ->Expect.toBe(0)
 
+      let guide = "https://frontman.sh/docs/wordpress/connect-agent/"
+      t
+      ->expect(await docs->getAttribute("href"))
+      ->Expect.toEqual(Null.make(guide ++ "#2-connect-your-assistant"))
+      // Observe the native navigation without allowing any traffic to the docs site.
+      let (visit, ()) = await Promise.all2((editor->waitForRequest(guide ++ "**"), docs->click))
+      t->expect(visit->navigationRequest)->Expect.toBe(true)
+
+      let openGeneral = async () => {
+        await editor->goto(editorUrl)
+        await editor
+        ->locator("fieldset.contents:not([disabled])")
+        ->waitFor(~options={state: "attached"})
+        await editor->locator("[aria-label='Settings']")->click
+        await editor->locator("button:has-text('General')")->click
+      }
+      await openGeneral()
+      await editor->locator("button:text-is('Disable MCP')")->click
+      let optedOut = editor->locator("button:text-is('Enable MCP')")
+      await optedOut->waitFor
+      await openGeneral()
+      await optedOut->waitFor
+      t->expect(grants.contents)->Expect.toBe(1)
+      t->expect(saves.contents)->Expect.toBe(1)
+
       t->expect(assistant->pageUrl == pending.href)->Expect.toBe(true)
       await assistant->reload
-      await noSites->waitFor
+      await assistant->locator("#connect-selected-site")->waitFor
+      await assistant->locator("#connect-continue")->waitFor
       t->expect(assistant->pageUrl == pending.href)->Expect.toBe(true)
     }
     await verify()->Bindings__Test__Promise.finallyAsync(() => browser->close)

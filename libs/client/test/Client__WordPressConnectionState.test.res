@@ -92,13 +92,13 @@ test("reset retains mutation identity and never publishes its stale snapshot", t
       wordPressConnectionRequestId: 1,
       wordPressConnectionStatus: status,
       wordPressPendingMutation: Some(1),
-      wordPressAssistantSetupSelected: true,
+      wordPressAssistantArrival: true,
     }
     let state = reduce(state, ConnectionAction(Dispose))
     t->expect(state.wordPressConnectionRequestId)->Expect.toBe(2)
     t->expect(state.wordPressPendingMutation)->Expect.toEqual(Some(1))
-    t->expect(state.wordPressAssistantSetupSelected)->Expect.toBe(true)
-    t->expect(state.settingsModalTab)->Expect.toEqual(Some(Client__State__Types.General))
+    t->expect(state.wordPressAssistantArrival)->Expect.toBe(true)
+    t->expect(state.settingsModalTab)->Expect.toEqual(None)
     let state = reduce(state, completion(2, Error(WordPressRequestFailed("unrelated"))))
     t->expect(state.wordPressPendingMutation)->Expect.toEqual(Some(1))
     let (state, effects) = Reducer.next(state, completion(1, checked(true), ~credentialRisk=true))
@@ -126,4 +126,100 @@ test("only definitive approval rejections clear credential risk", t => {
     )
     ->Expect.toBe(risk)
   )
+})
+
+let waitingForSignIn = () => {
+  let controller = WebAPI.AbortController.make()
+  let connection: Client__ConnectionReducer.state = {
+    config: Client__ConnectionTestHelpers.config(),
+    connection: Ok(
+      Some({
+        lifetimeAbortController: controller,
+        phase: WaitingForAuthentication({loginUrl: "https://example.test/users/log-in"}),
+      }),
+    ),
+  }
+  let session: Protocol.signInSession = {
+    signal: controller.signal,
+    matchesToken: token => token == "popup-token",
+  }
+  ({...Initialization.defaultState, connection: Some(connection)}, session)
+}
+
+let startsSignInLink = effects =>
+  effects->Array.some(effect =>
+    switch effect {
+    | Protocol.WordPressConnectionEffect({operation: LinkAtSignIn(_)}) => true
+    | _ => false
+    }
+  )
+
+test("only the current organic sign-in starts a link, never a retry or stale popup", t => {
+  let (state, session) = waitingForSignIn()
+  let (_, otherSession) = waitingForSignIn()
+  [
+    (state, Protocol.ConnectionAction(RetryAuthentication)),
+    (state, WordPressSignedIn(otherSession)),
+    ({...state, wordPressAssistantArrival: true}, WordPressSignedIn(session)),
+    ({...state, wordPressCredentialWarning: true}, WordPressSignedIn(session)),
+  ]->Array.forEach(((state, action)) => {
+    let (_, effects) = Reducer.next(state, action)
+    t->expect(startsSignInLink(effects))->Expect.toBe(false)
+  })
+  let (state, effects) = Reducer.next(state, WordPressSignedIn(session))
+  t->expect(startsSignInLink(effects))->Expect.toBe(true)
+  t->expect(state.settingsModalTab)->Expect.toEqual(None)
+  let (_, effects) = Reducer.next(state, FetchWordPressConnection)
+  t->expect(effects)->Expect.toEqual([])
+  let id = state.wordPressConnectionRequestId
+  let failed = reduce(
+    state,
+    completion(id, Error(WordPressRequestFailed("Save not confirmed")), ~credentialRisk=true),
+  )
+  t
+  ->expect(failed.wordPressSignInLink)
+  ->Expect.toEqual(Client__State__Types.SignInLinkFailed("Save not confirmed"))
+  t->expect(failed.wordPressCredentialWarning)->Expect.toBe(true)
+  t->expect(Client__State__Selectors.wordPressSetupPromptEligible(failed))->Expect.toBe(false)
+  let (_, effects) = Reducer.next(failed, ConnectionAction(RetryAuthentication))
+  t->expect(startsSignInLink(effects))->Expect.toBe(false)
+  let linked = reduce(state, completion(id, checked(true), ~credentialRisk=true))
+  t->expect(linked.settingsModalTab)->Expect.toEqual(None)
+  t->expect(Client__State__Selectors.wordPressSetupPromptEligible(linked))->Expect.toBe(true)
+  let previouslyLinked = reduce(state, completion(id, checked(true)))
+  t->expect(Client__State__Selectors.wordPressSetupPromptEligible(previouslyLinked))->Expect.toBe(false)
+  t->expect(linked.wordPressSignInLink)->Expect.toEqual(Client__State__Types.SiteLinkedAtSignIn)
+  t
+  ->expect(reduce(linked, ConnectionAction(Dispose)).wordPressSignInLink)
+  ->Expect.toEqual(Client__State__Types.NoSignInLink)
+})
+
+test("sign-in may issue a password only for an unlinked, enabled site", t => {
+  [
+    (checked(false), true),
+    (checked(true), false),
+    (Ok({connected: false, enabled: false}), false),
+    (Ok({connected: true, enabled: false}), false),
+    (Error(Protocol.WordPressRequestFailed("Check failed")), false),
+    (Error(WordPressAuthRequired), false),
+  ]->Array.forEach(((status, shouldLink)) =>
+    t->expect(WordPressEffects.shouldLinkAtSignIn(status))->Expect.toBe(shouldLink)
+  )
+})
+
+testAsync("an account switch before the queued effect cannot issue a credential", async t => {
+  let (state, session) = waitingForSignIn()
+  Client__EmbeddedAuth.saveToken("another-account")
+  let state = ref(reduce(state, WordPressSignedIn(session)))
+  await WordPressEffects.runWordPressRequest(
+    action => state := reduce(state.contents, action),
+    "https://example.test",
+    state.contents.wordPressConnectionRequestId,
+    LinkAtSignIn(session),
+  )
+  t
+  ->expect(state.contents.wordPressSignInLink)
+  ->Expect.toEqual(Client__State__Types.SignInLinkFailed("Frontman sign-in changed. Check again."))
+  t->expect(state.contents.wordPressCredentialWarning)->Expect.toBe(false)
+  t->expect(Client__EmbeddedAuth.loadToken())->Expect.toEqual(Some("another-account"))
 })

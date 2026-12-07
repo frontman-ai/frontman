@@ -114,10 +114,13 @@ class Frontman_Auth {
 	 *
 	 * @return array|\WP_Error Credential fields and local UUID, or a safe error.
 	 */
-	public static function create_mcp_credential( string $name = 'Frontman MCP' ) {
+	public static function create_mcp_credential( string $name = 'Frontman MCP', bool $enable_mcp = true ) {
 		$auth = self::check();
 		if ( is_wp_error( $auth ) ) {
 			return $auth;
+		}
+		if ( ! $enable_mcp && ! Frontman_Sentry::sanitize_enabled( get_option( 'frontman_mcp_enabled', false ) ) ) {
+			return new WP_Error( 'frontman_mcp_disabled', 'MCP access is turned off for this site.', [ 'status' => 409 ] );
 		}
 		$user = wp_get_current_user();
 		$site_url = get_option( 'siteurl' );
@@ -137,9 +140,11 @@ class Frontman_Auth {
 		if ( is_wp_error( $password ) ) {
 			return new WP_Error( 'frontman_password_creation_failed', 'Could not create an Application Password. Try again or ask your site administrator.', [ 'status' => 500 ] );
 		}
-		update_option( 'frontman_mcp_enabled', true );
-		if ( ! Frontman_Sentry::sanitize_enabled( get_option( 'frontman_mcp_enabled', false ) ) ) {
-			return new WP_Error( 'frontman_mcp_enable_failed', 'Could not enable MCP access. Check the Frontman settings in WordPress.', [ 'status' => 500, 'uuid' => $password[1]['uuid'] ] );
+		if ( $enable_mcp ) {
+			update_option( 'frontman_mcp_enabled', true );
+			if ( ! Frontman_Sentry::sanitize_enabled( get_option( 'frontman_mcp_enabled', false ) ) ) {
+				return new WP_Error( 'frontman_mcp_enable_failed', 'Could not enable MCP access. Check the Frontman settings in WordPress.', [ 'status' => 500, 'uuid' => $password[1]['uuid'] ] );
+			}
 		}
 		return [
 			'uuid'        => $password[1]['uuid'],

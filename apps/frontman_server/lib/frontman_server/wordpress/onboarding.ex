@@ -5,7 +5,7 @@ defmodule FrontmanServer.WordPress.Onboarding do
     [
       "Sign in to your WordPress Dashboard as an administrator. Click Plugins, then Add New Plugin. Search for Frontman - AI Website Editor. Click Install Now, then Activate.",
       "Open Frontman in WordPress. Sign in with the Frontman account you use for your AI assistant.",
-      "Choose Connect your agent or open Settings → General. Review the permissions and connect your site.",
+      "Sign-in links the site unless you disabled MCP access. If your site is missing, open Settings → General in Frontman to connect it manually.",
       "Return to your AI assistant and ask: Check my connected WordPress sites."
     ]
   end

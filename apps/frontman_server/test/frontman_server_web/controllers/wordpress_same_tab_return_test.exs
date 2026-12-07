@@ -24,14 +24,20 @@ defmodule FrontmanServerWeb.WordPressSameTabReturnTest do
         interval: "yearly"
       )
 
-    assert html_response(launch, 200) =~ ~s(id="wordpress-launch")
+    link =
+      launch
+      |> html_response(200)
+      |> LazyHTML.from_document()
+      |> LazyHTML.query("#wordpress-launch")
+
+    [marker] = LazyHTML.attribute(link, "data-marker")
 
     %{
       launch: launch,
       pending: pending,
       site: site,
       user: user,
-      marker: get_session(launch, :wordpress_launch_marker)
+      marker: marker
     }
   end
 
@@ -55,6 +61,21 @@ defmodule FrontmanServerWeb.WordPressSameTabReturnTest do
 
   test "verified return opens only the selected interval, even on duplicate delivery", fixture do
     saved_approval(fixture)
+
+    relaunched =
+      fixture.launch
+      |> recycle()
+      |> post("/wordpress/connect/launch",
+        ref: fixture.pending["ref"],
+        site_url: fixture.site,
+        setup_action: "open"
+      )
+
+    new_marker = get_session(relaunched, :connect_handoff)["launch"].marker
+    refute new_marker == fixture.marker
+    assert redirected_to(return_from(relaunched, new_marker)) == "/wordpress/connect"
+    assert checkout_requests() == []
+
     returned = return_from(fixture.launch, fixture.marker)
     assert redirected_to(returned) =~ "/checkout/"
     assert redirected_to(return_from(fixture.launch, fixture.marker)) == "/wordpress/connect"
@@ -76,6 +97,13 @@ defmodule FrontmanServerWeb.WordPressSameTabReturnTest do
     assert checkout_requests() == []
   end
 
+  test "a checkout choice in the browser cannot override an assistant-only approval", fixture do
+    saved_approval(fixture, "assistant")
+    next = return_from(fixture.launch, fixture.marker)
+    assert redirected_to(next) == "/auth/mcp/workos/pending?ref=#{fixture.pending["ref"]}"
+    assert checkout_requests() == []
+  end
+
   defp return_from(conn, marker) do
     conn |> recycle() |> post("/wordpress/connect/returned", marker: marker, interval: "monthly")
   end
@@ -83,7 +111,7 @@ defmodule FrontmanServerWeb.WordPressSameTabReturnTest do
   defp checkout_requests,
     do: PaperTiger.Test.requests(method: :post, path: "/v1/checkout/sessions")
 
-  defp saved_approval(%{user: user, pending: pending, site: site}) do
+  defp saved_approval(%{user: user, marker: marker, site: site}, continuation \\ "yearly") do
     catalog = site <> "/wp-json/frontman/v1/tools"
 
     connection =
@@ -97,14 +125,14 @@ defmodule FrontmanServerWeb.WordPressSameTabReturnTest do
 
     Repo.insert!(%SetupApproval{
       user_id: user.id,
-      attempt_hash: :crypto.hash(:sha256, pending["onboarding_attempt_id"]),
+      attempt_hash: :crypto.hash(:sha256, marker),
       request_hash: :crypto.strong_rand_bytes(32),
       challenge: :crypto.strong_rand_bytes(32),
       expires_at: System.system_time(:second) + 60,
       site: site,
       connection_id: connection.id,
       receipt: :crypto.strong_rand_bytes(32),
-      continuation: "yearly"
+      continuation: continuation
     })
   end
 end

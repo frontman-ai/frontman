@@ -251,6 +251,8 @@ type wordPressConnectionStatus =
   | WordPressUpdatingAccess({enabled: bool})
   | WordPressConnectionFailed(string)
 
+type wordPressSignInLink = NoSignInLink | SignInLinkPending(int) | SiteLinkedAtSignIn | SignInLinkFailed(string)
+
 type state = {
   tasks: Dict.t<Task.t>,
   currentTask: Task.currentTask,
@@ -260,7 +262,7 @@ type state = {
   wordPressConnectionRequestId: int,
   wordPressPendingMutation: option<int>,
   wordPressCredentialWarning: bool,
-  wordPressAssistantSetupSelected: bool,
+  wordPressSignInLink: wordPressSignInLink,
   wordPressAssistantArrival: bool,
   userProfile: option<userProfile>,
   settingsModalTab: option<settingsTab>,

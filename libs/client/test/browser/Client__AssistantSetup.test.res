@@ -111,6 +111,8 @@ testAsync("assistant arrival keeps authentication visible and restores the focus
   await waitFor(() => {
     t->expect(query("[data-slot='dialog-content']")->Option.isSome)->Expect.toBe(true)
     t->expect(query(".assistant-setup-card")->Option.isNone)->Expect.toBe(true)
+    let dialog = query("[data-slot='dialog-content']")->Option.getOrThrow->Element.asNode
+    t->expect(dialog.textContent->Null.getOrThrow->String.includes("Application Password"))->Expect.toBe(false)
     t->expect(StateStore.getState(Client__State__Store.store).settingsModalTab)->Expect.toEqual(None)
   })
   let state = StateStore.getState(Client__State__Store.store)
@@ -174,6 +176,28 @@ testAsync("assistant arrival exposes WordPress sign-in and reload recovery", asy
   })
 })
 
+testAsync("organic sign-in discloses administrator permissions before opening the popup", async t => {
+  query("#frontman-runtime-config")->Option.getOrThrow->Element.setAttribute(~qualifiedName="data-frontman-intent", ~value="")
+  let connection: Client__ConnectionReducer.state = {
+    config: Client__ConnectionTestHelpers.config(),
+    connection: Ok(Some({
+      lifetimeAbortController: WebAPI.AbortController.make(),
+      phase: WaitingForAuthentication({loginUrl: "https://auth.example.test/sign-in"}),
+    })),
+  }
+  force({...Initialization.defaultState, connection: Some(connection)})
+  render(<Client__App />)
+  await waitFor(() => {
+    let cta = query("a[target='frontman-embedded-auth']")->Option.getOrThrow
+    t->expect(cta->Element.asNode->Node.textContent->Null.getOrThrow->String.trim)->Expect.toBe("Sign in")
+    let details = query("[role='dialog'] details:not([open])")->Option.getOrThrow
+    t->expect(details->Element.asNode->Node.textContent->Null.getOrThrow->String.includes("WordPress Application Password"))->Expect.toBe(true)
+    let state = StateStore.getState(Client__State__Store.store)
+    t->expect(state.wordPressSignInLink)->Expect.toEqual(Client__State__Types.NoSignInLink)
+    t->expect(state.wordPressPendingMutation)->Expect.toEqual(None)
+  })
+})
+
 testAsync("direct editor keeps provider setup", async t => {
   query("#frontman-runtime-config")
   ->Option.getOrThrow
@@ -187,6 +211,6 @@ testAsync("direct editor keeps provider setup", async t => {
   )
   await page->getByRole("button", {name: "Connect AI provider"})->click
   let state = StateStore.getState(Client__State__Store.store)
-  t->expect(state.wordPressAssistantSetupSelected)->Expect.toBe(false)
+  t->expect(state.wordPressAssistantArrival)->Expect.toBe(false)
   t->expect(state.settingsModalTab)->Expect.toEqual(Some(Providers))
 })

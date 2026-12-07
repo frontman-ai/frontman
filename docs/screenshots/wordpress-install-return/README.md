@@ -2,6 +2,8 @@
 
 [Compare the WordPress-first and existing-customer flows side by side](two-flows.html).
 
+The WordPress-first video shows the older Settings step. In the current flow, administrator sign-in links an enabled site, and **Connect your agent** opens the guide for supported agents.
+
 | Where the user starts | Recording | What to look for |
 |---|---|---|
 | WordPress, with no Frontman account | [Install and open the editor (51 s)](after-changes-wordpress-first.mp4) | At 0:11, activation leaves the admin on the Plugins screen. **Open Frontman** starts editor sign-in in a popup. At 0:45, **Connect your agent** has opened Settings, but **Connect this site** is still unclicked. No site connection was saved. |

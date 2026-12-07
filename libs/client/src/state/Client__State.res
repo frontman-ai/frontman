@@ -14,6 +14,9 @@ module Actions = {
 
   let connectWordPress = () => Client__State__Store.dispatch(ConnectWordPress)
 
+  let wordPressSignedIn = (~signal, ~token) =>
+    Client__State__Store.dispatch(WordPressSignedIn({signal, matchesToken: current => current === token}))
+
   let fetchWordPressConnection = () => Client__State__Store.dispatch(FetchWordPressConnection)
 
   let setWordPressAccess = enabled => Client__State__Store.dispatch(SetWordPressAccess(enabled))
@@ -180,7 +183,6 @@ module Actions = {
   let openSettingsModal = () => setSettingsModalTab(Some(Client__State__Types.General))
   let openSettingsModalOnProviders = () => setSettingsModalTab(Some(Client__State__Types.Providers))
   let openSettingsModalOnBilling = () => setSettingsModalTab(Some(Client__State__Types.Billing))
-  let openWordPressAssistantSetup = () => Client__State__Store.dispatch(OpenWordPressAssistantSetup)
   let startWordPressAssistantArrival = () => Client__State__Store.dispatch(StartWordPressAssistantArrival)
   let openFrontmanEditor = () =>
     Client__State__Store.dispatch(OpenFrontmanEditor((WebAPI.Window.current->WebAPI.Window.location).href))

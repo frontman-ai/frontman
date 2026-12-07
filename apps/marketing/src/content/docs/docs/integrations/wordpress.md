@@ -19,7 +19,7 @@ Start with [Choose Your WordPress Editing Interface](/docs/wordpress/choose-inte
 - A GitHub or Google account for Frontman sign-in
 - Frontman service access (see [current pricing](/pricing/))
 
-For ChatGPT, you also need an active Frontman subscription or eligible subscription trial. ChatGPT supplies the model for hosted MCP, so no additional AI provider connection or API key is required to connect the site or view Billing.
+For an external assistant, you also need an active Frontman subscription or eligible subscription trial. Your assistant supplies the model, so you do not need a separate AI provider connection or API key for hosted MCP.
 
 For the embedded Frontman editor, you need a supported AI provider connection or API key. Separate provider charges can apply. See [API Keys & Providers](/docs/api-keys/).
 
@@ -46,7 +46,7 @@ For missing sites or authentication errors, use [MCP connection troubleshooting]
 ## Use the Frontman editor
 
 1. Sign in to WordPress as an admin and select **Frontman** from the admin menu.
-2. If prompted, sign in to Frontman at `api.frontman.sh` with GitHub or Google.
+2. If prompted, sign in to Frontman at `api.frontman.sh` with GitHub or Google. Sign-in links your site for assistant access unless you [disabled MCP in WordPress](/docs/wordpress/permissions/#disable-mcp-access).
 3. Open **Settings → Providers**, or select **Edit in Frontman** if that choice is shown. Connect a supported AI provider using [Configure Frontman API Keys & Providers](/docs/api-keys/).
 4. Describe the change in the chat beside the site preview.
 

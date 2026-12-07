@@ -68,7 +68,7 @@ try {
 	foreach ( [ '' => '/index.php/frontman', '/index.php/%postname%/' => '/index.php/frontman', '/%postname%/' => '/frontman' ] as $structure => $path ) {
 		update_option( 'permalink_structure', $structure );
 		$notice = $welcome_page( $admin_cookie );
-		foreach ( [ 'Frontman is active. Start here.', 'If you started in your AI assistant, choose Continue assistant setup.', 'No additional AI provider key is needed for ChatGPT.', 'To use the editor, choose Open Frontman and connect a supported AI provider.', 'Separate provider charges may apply.', 'backup', 'live site', esc_url( home_url( $path ) ) ] as $text ) {
+		foreach ( [ 'Frontman is active. Start here.', 'If you started in your AI assistant, choose Continue assistant setup.', 'To use the editor, choose Open Frontman and connect a supported AI provider.', 'Separate provider charges may apply.', 'backup', 'live site', esc_url( home_url( $path ) ) ] as $text ) {
 			frontman_runtime_assert( false !== strpos( $notice, $text ), 'Activation notice missing: ' . $text );
 		}
 		frontman_runtime_assert( 1 === preg_match( '~<form method="post" action="' . preg_quote( esc_url( admin_url( 'admin-post.php' ) ), '~' ) . '">\\s*<input type="hidden" name="action" value="frontman_dismiss_welcome">\\s*<input type="hidden" id="_wpnonce" name="_wpnonce" value="([^"]+)"~', $notice, $nonce_match ), 'Welcome form must submit its action and nonce to admin-post.' );
@@ -192,6 +192,13 @@ try {
 	$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( $welcome_admin->ID, time() + HOUR_IN_SECONDS, 'logged_in', $admin_token );
 	try {
 		$returned_url = 'https://' . Frontman_UI::host() . '/wordpress/connect/returned';
+		update_option( 'frontman_mcp_enabled', false );
+		$attempt = frontman_runtime_http( 'POST', '/index.php/frontman/mcp/connect-if-enabled', $admin_cookie, Frontman_Auth::create_nonce(), '{}', '', '', AUTH_COOKIE );
+		frontman_runtime_same( 409, $attempt['status'], 'Editor sign-in respects an administrator who disabled MCP.' );
+		$error = json_decode( $attempt['body'], true, 512, JSON_THROW_ON_ERROR );
+		frontman_runtime_same( 'frontman_mcp_disabled', $error['code'], 'The editor can distinguish an opt-out from a failed grant.' );
+		frontman_runtime_same( false, $error['credential_created'], 'An opt-out must not create a password.' );
+		frontman_runtime_same( false, $mcp_enabled(), 'Automatic linking must not restore MCP access.' );
 		frontman_runtime_same( null, Frontman_Assistant_Setup::confirmed_return_url( null ), 'A failed inspect cannot return to Frontman.' );
 		$render = static function ( string $status, array $metadata ) use ( $opaque_request, $verifier, $welcome_html ): DOMXPath {
 			ob_start();
