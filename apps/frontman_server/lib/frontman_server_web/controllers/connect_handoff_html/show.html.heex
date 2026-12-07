@@ -2,9 +2,9 @@
   <Layouts.connection
     title={
       cond do
-        @setup_step == :site && @intended_label -> "Finish connecting #{@intended_label}"
-        @setup_step == :site -> "Connect your WordPress site"
-        @setup_step == :return_to_assistant -> "Your site is ready"
+        !@selected && @intended_label -> "Finish connecting #{@intended_label}"
+        !@selected -> "Connect your WordPress site"
+        @blocker == :none -> "Your site is ready"
         @conn.params["checkout"] == "success" -> "Confirming your plan"
         true -> "Get assistant access"
       end
@@ -156,7 +156,7 @@
         <p class="mt-1 break-all text-sm font-medium">{@selected.label}</p>
       </div>
       <section
-        :if={@setup_step == :access}
+        :if={@blocker in [:subscription_required, :subscription_inactive]}
         id="connect-access"
         class="space-y-4"
       >
@@ -201,7 +201,7 @@
         </.form>
       </section>
       <.form
-        :if={@setup_step == :return_to_assistant && @ref}
+        :if={@blocker == :none && @ref}
         for={@form}
         action={~p"/auth/mcp/workos/pending"}
         method="post"
@@ -222,7 +222,7 @@
         <button id="connect-continue" class={Layouts.connection_button_class()}>Continue to your assistant</button>
       </.form>
       <p
-        :if={@setup_step == :return_to_assistant && !@ref}
+        :if={@blocker == :none && !@ref}
         id="connect-finished"
         class="text-sm leading-6 text-zinc-300"
       >

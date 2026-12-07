@@ -4,7 +4,7 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
   alias FrontmanServer.Billing
   alias FrontmanServer.Observability.MCPHandoff
   alias FrontmanServer.WordPress
-  alias FrontmanServerWeb.{ConnectHandoff, UserAuth}
+  alias FrontmanServerWeb.{ConnectHandoff, SetupCheckpoint, UserAuth}
 
   def create(conn, %{"external_auth_id" => id})
       when is_binary(id) and byte_size(id) > 0 and byte_size(id) <= 512 do
@@ -23,7 +23,6 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     conn =
       conn
       |> ConnectHandoff.revoke_site_approval()
-      |> ConnectHandoff.clear_same_tab_plan()
       |> put_session(:connect_handoff, pending)
 
     if conn.assigns.current_scope do
@@ -50,14 +49,14 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
         )
 
       :error ->
-        render_checkpoint(conn, nil, Billing.subscription_access(conn.assigns.current_scope))
+        respond_with_checkpoint(conn, nil, checkpoint(conn, nil))
     end
   end
 
   def status(conn, params) do
     case valid_journey?(conn, params["ref"]) do
       true ->
-        json(conn, %{revision: revision(conn), expired: false})
+        json(conn, %{revision: checkpoint(conn, params["ref"]).revision, expired: false})
 
       false ->
         json(conn, %{expired: true})
@@ -71,11 +70,10 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
          {:ok, site, destination} <-
            WordPress.setup_launch(params["site_url"], params["setup_action"]),
          {:ok, plan} <-
-           select_launch_plan(site_plan_offer(conn, ref), conn.body_params["interval"]) do
+           select_launch_plan(launch_offer(conn, ref), conn.body_params["interval"]) do
       conn
       |> ConnectHandoff.revoke_site_approval()
-      |> ConnectHandoff.put_intended_site(ref, site, plan)
-      |> launch_wordpress(ref, site, params["setup_action"], destination)
+      |> launch_wordpress(ref, site, params["setup_action"], destination, plan)
     else
       false ->
         expired(conn)
@@ -94,25 +92,26 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
   end
 
   def select_site(conn, params) do
-    with true <- valid_journey?(conn, params["ref"]),
-         %{id: id} <- selected_site(conn, params["site_id"]) do
-      conn
-      |> put_session(:setup_site_id, id)
-      |> redirect(to: checkpoint_path(conn))
-    else
-      false ->
-        expired(conn)
+    ref = params["ref"]
 
-      nil ->
-        conn
-        |> put_flash(:error, "Choose a site connected to this account.")
-        |> redirect(to: checkpoint_path(conn))
+    if valid_journey?(conn, ref) do
+      page = checkpoint(conn, ref, {:submitted, params["site_id"]})
+
+      conn =
+        case page.selected do
+          nil -> put_flash(conn, :error, "Choose a site connected to this account.")
+          site -> put_session(conn, :setup_site_id, site.id)
+        end
+
+      redirect(conn, to: checkpoint_path(ref, page.access, params["checkout"]))
+    else
+      expired(conn)
     end
   end
 
   def checkout(conn, params) do
     with true <- valid_journey?(conn, params["ref"]),
-         %{id: _} <- selected_page_site(setup_sites(conn), get_session(conn, :setup_site_id)),
+         %{id: _} <- checkpoint(conn, params["ref"]).selected,
          {:ok, interval} <- checkout_interval(params["interval"]) do
       open_checkout(conn, params["ref"], interval)
     else
@@ -122,34 +121,26 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
   end
 
   def returned(conn, _params) do
-    with {:ok, pending} <- ConnectHandoff.pending(conn),
-         {:ok, _plan} <- ConnectHandoff.same_tab_plan(conn, pending["ref"]) do
-      render(conn, :returned,
-        form: Phoenix.Component.to_form(%{}),
-        page_title: "Continuing setup"
-      )
-    else
-      _ -> redirect(conn, to: ~p"/wordpress/connect")
+    case ConnectHandoff.pending(conn) do
+      {:ok, %{"launch" => %{next: next}}} when next != :standard ->
+        render(conn, :returned,
+          form: Phoenix.Component.to_form(%{}),
+          page_title: "Continuing setup"
+        )
+
+      _ ->
+        redirect(conn, to: ~p"/wordpress/connect")
     end
   end
 
   def continue_return(conn, _params) do
     scope = conn.assigns.current_scope
 
-    with {:ok, %{"ref" => ref, "onboarding_attempt_id" => attempt}} <-
+    with {:ok, %{"ref" => ref, "launch" => launch} = pending} <-
            ConnectHandoff.pending(conn),
-         true <- ConnectHandoff.launching_tab?(conn),
-         {:ok, plan} <- ConnectHandoff.same_tab_plan(conn, ref),
-         site when is_binary(site) <- ConnectHandoff.intended_site(conn, ref),
-         choice = if(plan, do: Atom.to_string(plan), else: "assistant"),
-         :ok <- WordPress.consume_setup_return(scope, attempt, site, choice) do
-      conn = ConnectHandoff.clear_same_tab_plan(conn)
-
-      if plan && checkout_offered?(scope, plan) do
-        open_checkout(conn, ref, plan)
-      else
-        redirect(conn, to: journey_path(ref))
-      end
+         true <- ConnectHandoff.launching_tab?(conn, launch),
+         {:ok, next} <- WordPress.consume_setup_return(scope, launch.marker, launch.installation) do
+      conn |> ConnectHandoff.finish_return(pending) |> continue_approved(ref, next)
     else
       _ -> redirect(conn, to: ~p"/wordpress/connect")
     end
@@ -179,13 +170,9 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
 
     case pending(conn, ref) do
       {:ok, pending} ->
-        status = Billing.subscription_access(conn.assigns.current_scope)
-        sites = setup_sites(conn)
-        selected = selected_page_site(sites, get_session(conn, :setup_site_id))
-        {_, blocker} = setup = ConnectHandoff.setup(sites, selected, status)
-        record_handoff(conn, pending, :checkpoint, blocker)
-
-        render_checkpoint(conn, ref, status, sites, selected, setup)
+        page = checkpoint(conn, ref)
+        record_handoff(conn, pending, :checkpoint, page.blocker)
+        respond_with_checkpoint(conn, ref, page)
 
       :error ->
         invalid_handoff(conn, :checkpoint)
@@ -197,16 +184,15 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
   def complete(conn, %{"ref" => ref} = params) do
     case pending(conn, ref) do
       {:ok, pending} ->
-        status = Billing.subscription_access(conn.assigns.current_scope)
-        sites = setup_sites(conn)
-        selected = selected_from_sites(sites, params["site_id"])
-        {_, blocker} = setup = ConnectHandoff.setup(sites, selected, status)
+        page = checkpoint(conn, ref, {:submitted, params["site_id"]})
 
-        case setup do
-          {:return_to_assistant, :none} ->
-            conn |> put_session(:setup_site_id, selected.id) |> complete_pending(pending)
+        case page.blocker do
+          :none ->
+            conn
+            |> put_session(:setup_site_id, page.selected.id)
+            |> complete_pending(pending, page)
 
-          _ ->
+          blocker ->
             record_handoff(conn, pending, :completion, blocker)
 
             conn
@@ -215,7 +201,7 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
               "Connect a site and activate assistant access before continuing."
             )
             |> put_status(:forbidden)
-            |> render_checkpoint(ref, status, sites, selected, setup)
+            |> respond_with_checkpoint(ref, page)
         end
 
       :error ->
@@ -230,7 +216,10 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
       {:ok, pending} ->
         conn
         |> UserAuth.end_user_session()
-        |> put_session(:connect_handoff, Map.put(pending, "user_id", nil))
+        |> put_session(
+          :connect_handoff,
+          pending |> Map.delete("launch") |> Map.put("user_id", nil)
+        )
         |> put_session(:user_return_to, ~p"/auth/mcp/workos/pending?#{%{ref: ref}}")
         |> redirect(to: ~p"/users/log-in")
 
@@ -241,109 +230,90 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
 
   def switch_account(conn, _params), do: expired(conn)
 
-  defp render_checkpoint(conn, ref, status) do
-    sites = setup_sites(conn, ref)
-    selected = selected_page_site(sites, get_session(conn, :setup_site_id))
-
-    render_checkpoint(
-      conn,
-      ref,
-      status,
-      sites,
-      selected,
-      ConnectHandoff.setup(sites, selected, status)
+  defp checkpoint(conn, ref, selection \\ nil) do
+    SetupCheckpoint.load(
+      conn.assigns.current_scope,
+      ConnectHandoff.intended_site(conn, ref),
+      selection || {:display, get_session(conn, :setup_site_id)}
     )
   end
 
-  defp render_checkpoint(
-         %{params: %{"checkout" => "success"}} = conn,
-         ref,
-         {:allowed, _},
-         _sites,
-         _selected,
-         _setup
-       ) do
+  defp respond_with_checkpoint(%{params: %{"checkout" => "success"}} = conn, ref, %{
+         access: {:allowed, _}
+       }) do
     redirect(conn, to: journey_path(ref))
   end
 
-  defp render_checkpoint(conn, ref, status, sites, selected, {setup_step, blocker}) do
+  defp respond_with_checkpoint(
+         conn,
+         nil,
+         %{blocker: :none, target: target, selected: site} = page
+       )
+       when is_binary(target) do
+    conn
+    |> put_session(:setup_site_id, site.id)
+    |> ConnectHandoff.clear_standalone_target()
+    |> render_checkpoint(nil, page)
+  end
+
+  defp respond_with_checkpoint(conn, ref, page), do: render_checkpoint(conn, ref, page)
+
+  defp render_checkpoint(conn, ref, page) do
     scope = conn.assigns.current_scope
 
-    offers =
-      case {selected, status, conn.params["checkout"]} do
-        {nil, _, _} ->
-          {:ok, []}
-
-        {_, {:allowed, _}, _return} ->
-          {:ok, []}
-
-        {_, _status, "success"} ->
-          {:ok, []}
-
-        _ ->
-          Billing.checkout_offers(scope)
-      end
-
-    target = ConnectHandoff.intended_site(conn, ref)
-
-    conn = finish_standalone_setup(conn, ref, setup_step, target, selected)
+    checkout? =
+      page.blocker in [:subscription_required, :subscription_inactive] &&
+        conn.params["checkout"] != "success"
 
     render(conn, :show,
       form:
         Phoenix.Component.to_form(%{
           "ref" => ref,
-          "site_id" => selected && selected.id,
-          "site_url" => target,
+          "site_id" => page.selected && page.selected.id,
+          "site_url" => page.target,
           "interval" => saved_launch_interval(conn, ref)
         }),
-      intended_label: target && String.replace_prefix(target, "https://", ""),
-      site_offer: if(blocker == :site_required, do: site_plan_offer(conn, ref), else: :default),
+      intended_label: page.target && String.replace_prefix(page.target, "https://", ""),
+      site_offer: site_plan_offer(scope, ref, page),
       ref: ref,
-      sites: sites,
-      selected: selected,
-      setup_step: setup_step,
-      blocker: blocker,
-      page_url: checkpoint_path(ref, status, conn.params["checkout"]),
-      offers: offers,
-      has_customer: Billing.has_customer?(scope),
-      revision: revision(scope, sites, status, target),
+      sites: page.sites,
+      selected: page.selected,
+      blocker: page.blocker,
+      page_url: checkpoint_path(ref, page.access, conn.params["checkout"]),
+      offers: if(checkout?, do: Billing.checkout_offers(scope, page.access), else: {:ok, []}),
+      has_customer: checkout? && Billing.has_customer?(scope),
+      revision: page.revision,
       page_title: "Connect your WordPress site"
     )
   end
 
-  defp site_plan_offer(_conn, ref) when ref in [nil, ""], do: :default
+  defp launch_offer(_conn, ref) when ref in [nil, ""], do: :default
 
-  defp site_plan_offer(conn, _ref) do
-    scope = conn.assigns.current_scope
+  defp launch_offer(conn, ref),
+    do: site_plan_offer(conn.assigns.current_scope, ref, checkpoint(conn, ref))
 
-    case WordPress.list_sites(scope) do
-      [] ->
-        case Billing.subscription_access(scope) do
-          :none -> site_billing_intervals(scope)
-          {:allowed, _} -> :active_plan
-          {:inactive, _} -> :default
-        end
+  defp site_plan_offer(_scope, ref, _) when ref in [nil, ""], do: :default
 
-      [_ | _] ->
-        :default
-    end
-  end
+  defp site_plan_offer(_scope, _ref, %{has_sites?: false, access: {:allowed, _}}),
+    do: :active_plan
 
-  defp site_billing_intervals(scope) do
-    case Billing.checkout_offers(scope) do
+  defp site_plan_offer(scope, _ref, %{has_sites?: false, access: :none}) do
+    case Billing.checkout_offers(scope, :none) do
       {:ok, [_ | _] = offers} -> {:choose, offers}
       {:ok, []} -> :prices_unavailable
       {:error, _reason} -> :prices_unavailable
     end
   end
 
-  defp select_launch_plan(:default, _interval), do: {:ok, :default}
-  defp select_launch_plan(:active_plan, _interval), do: {:ok, {:same_tab, nil}}
+  defp site_plan_offer(_scope, _ref, _), do: :default
+
+  defp select_launch_plan(:default, _interval), do: {:ok, :standard}
+  defp select_launch_plan(:active_plan, _interval), do: {:ok, :assistant}
 
   defp select_launch_plan({:choose, offers}, interval) do
     case Enum.find(offers, &(Atom.to_string(&1.interval) == interval)) do
       nil -> {:error, "Choose an available billing interval before opening WordPress."}
-      offer -> {:ok, {:same_tab, offer.interval}}
+      offer -> {:ok, {:checkout, offer.interval}}
     end
   end
 
@@ -352,87 +322,32 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
   end
 
   defp saved_launch_interval(conn, ref) do
-    case ConnectHandoff.same_tab_plan(conn, ref) do
-      {:ok, interval} -> interval
-      :error -> nil
+    case ConnectHandoff.launch_destination(conn, ref) do
+      {:checkout, interval} -> interval
+      _ -> nil
     end
   end
 
-  defp launch_wordpress(conn, ref, _site, _action, destination) when ref in [nil, ""] do
-    conn |> put_status(:see_other) |> redirect(external: destination)
+  defp launch_wordpress(conn, ref, site, _action, destination, :standard) when ref in [nil, ""] do
+    conn
+    |> ConnectHandoff.put_standalone_target(site)
+    |> put_status(:see_other)
+    |> redirect(external: destination)
   end
 
-  defp launch_wordpress(conn, _ref, site, action, destination) do
+  defp launch_wordpress(conn, ref, site, action, destination, next) do
     marker = :crypto.strong_rand_bytes(32) |> Base.url_encode64(padding: false)
     destination = if action == "open", do: site <> "/wp-admin/plugins.php", else: destination
 
     conn
-    |> put_session(:wordpress_launch_marker, marker)
+    |> ConnectHandoff.put_launch(ref, site, marker, next)
     |> render(:launch, marker: marker, destination: destination, page_title: "Open WordPress")
-  end
-
-  defp selected_site(conn, id) do
-    selected_from_sites(setup_sites(conn), id)
-  end
-
-  # Standalone setup has no final assistant callback to release its launch target.
-  defp finish_standalone_setup(conn, nil, :return_to_assistant, target, site)
-       when is_binary(target) do
-    conn |> put_session(:setup_site_id, site.id) |> ConnectHandoff.clear_intended_site()
-  end
-
-  defp finish_standalone_setup(conn, _ref, _step, _target, _site), do: conn
-
-  defp setup_sites(conn), do: setup_sites(conn, conn.params["ref"])
-
-  defp setup_sites(conn, ref),
-    do:
-      WordPress.list_setup_sites(
-        conn.assigns.current_scope,
-        ConnectHandoff.intended_site(conn, ref)
-      )
-
-  defp selected_page_site([site], _id), do: site
-  defp selected_page_site(sites, id), do: selected_from_sites(sites, id)
-
-  defp selected_from_sites(sites, id) do
-    case sites do
-      [site] when id in [nil, ""] -> site
-      sites -> Enum.find(sites, &(&1.id == id))
-    end
-  end
-
-  defp revision(conn) do
-    scope = conn.assigns.current_scope
-    target = ConnectHandoff.intended_site(conn, conn.params["ref"])
-
-    revision(
-      scope,
-      WordPress.list_setup_sites(scope, target),
-      Billing.subscription_access(scope),
-      target
-    )
-  end
-
-  defp revision(scope, sites, status, target) do
-    {scope.user.id, sites, status, target}
-    |> :erlang.term_to_binary()
-    |> then(&:crypto.hash(:sha256, &1))
-    |> Base.url_encode64(padding: false)
   end
 
   defp valid_journey?(conn, ref) when ref in [nil, ""], do: ConnectHandoff.pending(conn) == :error
   defp valid_journey?(conn, ref), do: match?({:ok, _}, pending(conn, ref))
   defp journey_path(ref) when ref in [nil, ""], do: ~p"/wordpress/connect"
   defp journey_path(ref), do: ~p"/auth/mcp/workos/pending?#{%{ref: ref}}"
-
-  defp checkpoint_path(conn) do
-    checkpoint_path(
-      conn.params["ref"],
-      Billing.subscription_access(conn.assigns.current_scope),
-      conn.params["checkout"]
-    )
-  end
 
   defp checkpoint_path(ref, {:allowed, _}, _checkout), do: journey_path(ref)
 
@@ -443,12 +358,17 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
 
   defp checkpoint_path(ref, _status, _checkout), do: journey_path(ref)
 
-  defp checkout_offered?(scope, plan) do
+  defp continue_approved(conn, ref, :assistant), do: redirect(conn, to: journey_path(ref))
+
+  defp continue_approved(conn, ref, {:checkout, interval}) do
+    scope = conn.assigns.current_scope
+
     with :none <- Billing.subscription_access(scope),
-         {:ok, offers} <- Billing.checkout_offers(scope) do
-      Enum.any?(offers, &(&1.interval == plan))
+         {:ok, offers} <- Billing.checkout_offers(scope, :none),
+         true <- Enum.any?(offers, &(&1.interval == interval)) do
+      open_checkout(conn, ref, interval)
     else
-      _ -> false
+      _ -> redirect(conn, to: journey_path(ref))
     end
   end
 
@@ -497,7 +417,7 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     |> render(:expired, page_title: "Resume your connection")
   end
 
-  defp complete_pending(conn, pending) do
+  defp complete_pending(conn, pending, page) do
     with {:ok, url} <-
            FrontmanServer.Accounts.complete_oauth2(
              conn.assigns.current_scope,
@@ -508,7 +428,7 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
 
       conn
       |> delete_session(:connect_handoff)
-      |> ConnectHandoff.clear_intended_site()
+      |> ConnectHandoff.clear_standalone_target()
       |> redirect(external: url)
     else
       _ ->
@@ -520,10 +440,7 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
           "Your assistant could not authorize this account. Try again or restart from your original assistant."
         )
         |> put_status(:bad_request)
-        |> render_checkpoint(
-          pending["ref"],
-          Billing.subscription_access(conn.assigns.current_scope)
-        )
+        |> respond_with_checkpoint(pending["ref"], page)
     end
   end
 

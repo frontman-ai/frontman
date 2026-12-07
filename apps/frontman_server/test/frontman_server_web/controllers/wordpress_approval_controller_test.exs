@@ -21,8 +21,7 @@ defmodule FrontmanServerWeb.WordPressApprovalControllerTest do
       |> recycle()
       |> post("/wordpress/connect/launch", ref: ref, site_url: site, setup_action: "install")
 
-    marker = get_session(launch, :wordpress_launch_marker)
-    assert is_binary(marker)
+    marker = launch_marker(launch)
     resume = launch |> recycle() |> get("/wordpress/connect/resume", params)
     page = html_response(resume, 200)
     assert page =~ ~s(id="wordpress-resume")
@@ -68,7 +67,7 @@ defmodule FrontmanServerWeb.WordPressApprovalControllerTest do
         |> recycle()
         |> post("/wordpress/connect/launch", ref: ref, site_url: site, setup_action: "install")
 
-      marker = get_session(launch, :wordpress_launch_marker)
+      marker = launch_marker(launch)
       FrontmanServer.Accounts.delete_user_session_token(get_session(launch, :user_token))
 
       return_url =
@@ -84,10 +83,10 @@ defmodule FrontmanServerWeb.WordPressApprovalControllerTest do
 
       if login_user.id == owner.id do
         assert html_response(resumed, 200) =~ ~s(id="wordpress-resume")
-        assert get_session(resumed, :wordpress_launch_marker) == marker
+        assert get_session(resumed, :connect_handoff)["launch"].marker == marker
       else
         assert html_response(resumed, 400) =~ "Go to Frontman setup"
-        refute get_session(resumed, :wordpress_launch_marker)
+        refute get_session(resumed, :connect_handoff)
       end
     end
   end
@@ -116,5 +115,16 @@ defmodule FrontmanServerWeb.WordPressApprovalControllerTest do
              |> post(path, "request=guess")
              |> response(415)
     end
+  end
+
+  defp launch_marker(conn) do
+    link =
+      conn
+      |> html_response(200)
+      |> LazyHTML.from_document()
+      |> LazyHTML.query("#wordpress-launch")
+
+    [marker] = LazyHTML.attribute(link, "data-marker")
+    marker
   end
 end

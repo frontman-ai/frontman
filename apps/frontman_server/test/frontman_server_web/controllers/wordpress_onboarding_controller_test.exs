@@ -111,7 +111,7 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
           assert LazyHTML.attribute(link, "href") == [destination]
 
           assert LazyHTML.attribute(link, "data-marker") == [
-                   get_session(launch, :wordpress_launch_marker)
+                   get_session(launch, :connect_handoff)["launch"].marker
                  ]
       end
 
@@ -555,16 +555,16 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
         rejected = launch_site(shown, ref, invalid)
         assert redirected_to(rejected) == path
         assert Phoenix.Flash.get(rejected.assigns.flash, :error) =~ "Choose an available"
-        assert ConnectHandoff.same_tab_plan(rejected, ref) == :error
+        assert ConnectHandoff.launch_destination(rejected, ref) == :standard
         refute ConnectHandoff.intended_site(rejected, ref)
-        refute get_session(rejected, :wordpress_launch_marker)
+        refute get_session(rejected, :connect_handoff)["launch"]
       end
 
       for {value, interval} <- [{"monthly", :monthly}, {"yearly", :yearly}] do
         launched = launch_site(shown, ref, value)
         assert html_response(launched, 200) =~ ~s(id="wordpress-launch")
-        assert ConnectHandoff.same_tab_plan(launched, ref) == {:ok, interval}
-        assert ConnectHandoff.same_tab_plan(launched, "stale") == :error
+        assert ConnectHandoff.launch_destination(launched, ref) == {:checkout, interval}
+        assert ConnectHandoff.launch_destination(launched, "stale") == :standard
         assert ConnectHandoff.intended_site(launched, ref) == "https://studio.example"
 
         assert launched
@@ -601,8 +601,8 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
 
       rejected = launch_site(shown, ref, "monthly")
       assert redirected_to(rejected) == path
-      assert ConnectHandoff.same_tab_plan(rejected, ref) == :error
-      refute get_session(rejected, :wordpress_launch_marker)
+      assert ConnectHandoff.launch_destination(rejected, ref) == :standard
+      refute get_session(rejected, :connect_handoff)["launch"]
       form = rejected |> recycle() |> get(path) |> launch_form()
       assert LazyHTML.text(form) =~ "Refresh to try again"
 
@@ -611,7 +611,7 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
 
       Application.put_env(:frontman_server, :stripe, prices)
       retried = rejected |> recycle() |> get(path) |> launch_site(ref, "yearly")
-      assert ConnectHandoff.same_tab_plan(retried, ref) == {:ok, :yearly}
+      assert ConnectHandoff.launch_destination(retried, ref) == {:checkout, :yearly}
       assert PaperTiger.Test.requests(method: :post, path: "/v1/checkout/sessions") == []
     end
 
@@ -625,7 +625,7 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
         refute shown.resp_body =~ "Choose billing interval"
         launched = launch_site(shown, ref, nil)
         assert html_response(launched, 200) =~ ~s(id="wordpress-launch")
-        assert ConnectHandoff.same_tab_plan(launched, ref) == {:ok, nil}
+        assert ConnectHandoff.launch_destination(launched, ref) == :assistant
       end
 
       assert PaperTiger.Test.requests(method: :get, path: "/v1/prices/price_monthly_test") == []
@@ -644,13 +644,15 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
         refute shown.resp_body =~ "Choose billing interval"
       end
 
-      assert ConnectHandoff.same_tab_plan(launch_site(control, ref, "yearly"), ref) == :error
+      assert ConnectHandoff.launch_destination(launch_site(control, ref, "yearly"), ref) ==
+               :standard
+
       user = Accounts.user_fixture()
       insert_site(user, "https://existing.example/wp-json/frontman/v1/tools")
       {existing, ref, _path} = assistant_site_form(conn, user)
       assert existing.resp_body =~ ~s(id="checkout-plan")
       launched = launch_site(existing, ref, "yearly")
-      assert ConnectHandoff.same_tab_plan(launched, ref) == :error
+      assert ConnectHandoff.launch_destination(launched, ref) == :standard
       assert PaperTiger.Test.requests(method: :post, path: "/v1/checkout/sessions") == []
     end
 
@@ -658,28 +660,29 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
          %{conn: conn} do
       {shown, ref, _path} = assistant_site_form(conn, Accounts.user_fixture())
       launched = launch_site(shown, ref, "yearly")
-      assert ConnectHandoff.same_tab_plan(launched, ref) == {:ok, :yearly}
+      assert ConnectHandoff.launch_destination(launched, ref) == {:checkout, :yearly}
 
       cleared =
         build_conn()
         |> init_test_session(get_session(launched))
         |> assign(:current_scope, launched.assigns.current_scope)
-        |> ConnectHandoff.clear_same_tab_plan()
+        |> ConnectHandoff.finish_return(get_session(launched, :connect_handoff))
 
-      assert ConnectHandoff.same_tab_plan(cleared, ref) == :error
+      assert ConnectHandoff.launch_destination(cleared, ref) == :standard
       assert ConnectHandoff.intended_site(cleared, ref) == "https://studio.example"
 
-      assert get_session(cleared, :wordpress_launch_marker) ==
-               get_session(launched, :wordpress_launch_marker)
+      assert get_session(cleared, :connect_handoff)["launch"].marker ==
+               get_session(launched, :connect_handoff)["launch"].marker
 
       next = launched |> recycle() |> get("/auth/mcp/workos?external_auth_id=next")
-      assert ConnectHandoff.same_tab_plan(next, ref) == :error
+      assert ConnectHandoff.launch_destination(next, ref) == :standard
 
-      assert ConnectHandoff.same_tab_plan(next, get_session(next, :connect_handoff)["ref"]) ==
-               :error
+      assert ConnectHandoff.launch_destination(next, get_session(next, :connect_handoff)["ref"]) ==
+               :standard
 
       switched = launched |> recycle() |> post("/auth/mcp/workos/switch-account", ref: ref)
-      assert ConnectHandoff.same_tab_plan(switched, ref) == :error
+      assert ConnectHandoff.launch_destination(switched, ref) == :standard
+      refute get_session(switched, :connect_handoff)["launch"]
     end
   end
 

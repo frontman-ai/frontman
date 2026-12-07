@@ -16,16 +16,19 @@ defmodule FrontmanServer.WordPress do
     Enum.map(owned_site_rows(scope), &site_summary/1)
   end
 
-  def list_setup_sites(%Scope{} = scope, nil), do: list_sites(scope)
-
-  def list_setup_sites(%Scope{} = scope, intended_base) do
+  def setup_sites(%Scope{} = scope, intended_base) do
     sites = owned_site_rows(scope)
 
     # Repeat saves for one installation must not create another setup choice.
-    case Enum.find(sites, &Installation.matches_catalog?(intended_base, &1.catalog_url)) do
-      nil -> []
-      site -> [site_summary(site)]
-    end
+    matching =
+      if is_nil(intended_base),
+        do: sites,
+        else:
+          List.wrap(
+            Enum.find(sites, &Installation.matches_catalog?(intended_base, &1.catalog_url))
+          )
+
+    {sites != [], Enum.map(matching, &site_summary/1)}
   end
 
   def setup_launch(input, action) when action in ["install", "open"] do
@@ -40,12 +43,12 @@ defmodule FrontmanServer.WordPress do
   defdelegate installation_base(url), to: Installation, as: :site_base
 
   @doc """
-  Exchanges a signed-in, CSRF-checked handoff attempt for an opaque WP approval request.
-  The caller supplies its session's attempt, canonical launch site and Unix deadline,
+  Exchanges a signed-in, CSRF-checked site launch for an opaque WP approval request.
+  The caller supplies its session's launch marker, canonical installation and Unix deadline,
   not browser assertions. WordPress must confirm the S256 challenge at that installation.
   Reissuing rotates a pending request; a consumed attempt cannot be reissued.
   """
-  def begin_setup_approval(scope, attempt, site, challenge, deadline, continuation \\ nil) do
+  def begin_setup_approval(scope, attempt, site, challenge, deadline, continuation \\ :standard) do
     SetupApproval.begin(
       scope,
       attempt,
@@ -59,9 +62,7 @@ defmodule FrontmanServer.WordPress do
 
   defdelegate revoke_setup_approval(scope, attempt), to: SetupApproval, as: :revoke
 
-  defdelegate consume_setup_return(scope, attempt, site, choice),
-    to: SetupApproval,
-    as: :consume_return
+  defdelegate consume_setup_return(scope, attempt, site), to: SetupApproval, as: :consume_return
 
   def inspect_setup_approval(request, site, verifier) do
     with {:ok, approval} <- SetupApproval.authenticate(request, site, verifier) do

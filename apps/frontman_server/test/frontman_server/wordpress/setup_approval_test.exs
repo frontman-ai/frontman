@@ -85,31 +85,55 @@ defmodule FrontmanServer.WordPress.SetupApprovalTest do
   end
 
   test "only the right saved grant can continue to checkout, and only once" do
-    g = grant_fixture(user_fixture())
-    g.row |> change(continuation: "yearly") |> Repo.update!()
-    claim = &WordPress.consume_setup_return/4
+    g = grant_fixture(user_fixture(), "yearly")
+    claim = &WordPress.consume_setup_return/3
 
     assert {:ok, %{status: :pending, continuation: "checkout"}} =
              WordPress.inspect_setup_approval(g.request, @site, g.verifier)
 
-    assert claim.(g.scope, g.attempt, @site, "yearly") == @invalid
+    assert claim.(g.scope, g.attempt, @site) == @invalid
     assert {:ok, _id} = finish(g)
 
-    for {scope, attempt, site, choice} <- [
-          {Scope.for_user(user_fixture()), g.attempt, @site, "yearly"},
-          {g.scope, Ecto.UUID.generate(), @site, "yearly"},
-          {g.scope, g.attempt, @site <> "/other", "yearly"},
-          {g.scope, g.attempt, @site, "monthly"}
+    for {scope, attempt, site} <- [
+          {Scope.for_user(user_fixture()), g.attempt, @site},
+          {g.scope, Ecto.UUID.generate(), @site},
+          {g.scope, g.attempt, @site <> "/other"}
         ] do
-      assert claim.(scope, attempt, site, choice) == @invalid
+      assert claim.(scope, attempt, site) == @invalid
     end
 
-    assert claim.(g.scope, g.attempt, @site, "yearly") == :ok
-    assert claim.(g.scope, g.attempt, @site, "yearly") == @invalid
+    assert claim.(g.scope, g.attempt, @site) == {:ok, {:checkout, :yearly}}
+    assert claim.(g.scope, g.attempt, @site) == @invalid
 
     # Back in the WordPress page still offers a way forward, never another automatic checkout.
     assert {:ok, %{status: :approved, continuation: "assistant"}} =
              WordPress.inspect_setup_approval(g.request, @site, g.verifier)
+  end
+
+  test "an approved grant without a continuation, live deadline or saved connection cannot return" do
+    user = user_fixture()
+    claim = &WordPress.consume_setup_return(&1.scope, &1.attempt, @site)
+
+    legacy = grant_fixture(user)
+    assert {:ok, _} = finish(legacy)
+    assert claim.(legacy) == @invalid
+
+    expired = grant_fixture(user, "assistant")
+    assert {:ok, _} = finish(expired)
+    Repo.update!(change(expired.row, expires_at: System.system_time(:second)))
+    assert claim.(expired) == @invalid
+
+    removed = grant_fixture(user, "monthly")
+    assert {:ok, id} = finish(removed)
+    Repo.delete!(Repo.get!(Connection, id))
+    assert claim.(removed) == @invalid
+  end
+
+  test "assistant approval returns to the assistant once" do
+    g = grant_fixture(user_fixture(), "assistant")
+    assert {:ok, _} = finish(g)
+    assert WordPress.consume_setup_return(g.scope, g.attempt, @site) == {:ok, :assistant}
+    assert WordPress.consume_setup_return(g.scope, g.attempt, @site) == @invalid
   end
 
   test "revocation is scoped, and losing a race to revocation or expiry cannot save a site" do
@@ -134,28 +158,12 @@ defmodule FrontmanServer.WordPress.SetupApprovalTest do
       user = user_fixture()
 
       try do
-        g = grant_fixture(user)
-        parent = self()
-
-        contenders =
-          for _ <- 1..2 do
-            Task.async(fn ->
-              Sandbox.unboxed_run(Repo, fn ->
-                send(parent, {:ready, self()})
-
-                receive do
-                  :finish -> finish(g)
-                after
-                  5_000 -> raise "Timed out waiting for the competing approval."
-                end
-              end)
-            end)
-          end
-
-        for _ <- contenders, do: assert_receive({:ready, _}, 5_000)
-        Enum.each(contenders, &send(&1.pid, :finish))
-        assert [{:ok, id}, {:ok, id}] = Enum.map(contenders, &Task.await(&1, 5_000))
+        g = grant_fixture(user, "monthly")
+        assert [{:ok, id}, {:ok, id}] = compete(fn -> finish(g) end)
         assert [%{id: ^id}] = WordPress.list_sites(g.scope)
+
+        claims = compete(fn -> WordPress.consume_setup_return(g.scope, g.attempt, @site) end)
+        assert Enum.sort(claims) == [@invalid, {:ok, {:checkout, :monthly}}]
 
         assert {:ok, %{status: :approved}} =
                  WordPress.inspect_setup_approval(g.request, @site, g.verifier)
@@ -191,9 +199,28 @@ defmodule FrontmanServer.WordPress.SetupApprovalTest do
     end)
   end
 
+  defp compete(fun) do
+    parent = self()
+
+    compete = fn ->
+      send(parent, {:ready, self()})
+
+      receive do
+        :start -> fun.()
+      after
+        5_000 -> raise "Timed out waiting for the competing approval."
+      end
+    end
+
+    contenders = for _ <- 1..2, do: Task.async(fn -> Sandbox.unboxed_run(Repo, compete) end)
+    for _ <- contenders, do: assert_receive({:ready, _}, 5_000)
+    Enum.each(contenders, &send(&1.pid, :start))
+    Enum.map(contenders, &Task.await(&1, 5_000))
+  end
+
   # Seed the durable state directly so these DB/race tests don't need a running WP
   # or a stand-in HTTP server. The real plugin/browser tests exercise the site proof.
-  defp grant_fixture(user) do
+  defp grant_fixture(user, continuation \\ nil) do
     request = secret()
     verifier = secret()
     attempt = Ecto.UUID.generate()
@@ -203,6 +230,7 @@ defmodule FrontmanServer.WordPress.SetupApprovalTest do
         attempt_hash: :crypto.hash(:sha256, attempt),
         user_id: user.id,
         site: @site,
+        continuation: continuation,
         request_hash: :crypto.hash(:sha256, request),
         challenge: :crypto.hash(:sha256, verifier),
         expires_at: System.system_time(:second) + 600
