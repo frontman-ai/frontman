@@ -12,6 +12,11 @@ type inputItem = Client__PromptEditor.editorFileAttachment
 
 let isComposerBeamActive = (~hasFocus, ~isInputDisabled) => !hasFocus && !isInputDisabled
 
+let pickerLayout = "inline-flex h-8 w-full min-w-0 items-center justify-start gap-1 px-2 text-xs"
+let pickerFocus = "outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-400"
+let pickerTrigger = `${pickerLayout} ${pickerFocus} rounded-md border-none bg-transparent
+  text-zinc-300 hover:bg-white/6 cursor-pointer [&_svg]:ml-auto [&_svg]:size-3`
+
 module ModelSelector = {
   module Select = Client__UI__Select
   module ACP = FrontmanAiFrontmanProtocol.FrontmanProtocol__ACP
@@ -57,13 +62,7 @@ module ModelSelector = {
 
     <Select value={selectedValue} onValueChange={(value, _) => onModelChange(value)}>
       <Select.Trigger
-        id="frontman-model-selector"
-        ariaLabel="Model"
-        className="inline-flex w-full min-w-0 items-center gap-1 h-9 pl-2 pr-1.5 text-xs rounded-md
-                   bg-transparent text-zinc-400 border-none cursor-pointer
-                   hover:text-zinc-200 hover:bg-white/6
-                   focus:outline-none focus:ring-0
-                   data-[placeholder]:text-zinc-500 [&_svg]:size-3 [&_svg]:text-zinc-400"
+        id="frontman-model-selector" ariaLabel="Model" className=pickerTrigger
       >
         <span className="shrink-0 text-zinc-500"> {React.string("Model")} </span>
         <span className="shrink-0 text-zinc-600"> {React.string("\u{B7}")} </span>
@@ -127,10 +126,7 @@ module AgentSelector = {
 
     <Select value={selectedAgentId} onValueChange={(value, _) => onAgentChange(value)}>
       <Select.Trigger
-        id="frontman-agent-selector"
-        ariaLabel="Agent"
-        className="h-9 w-full min-w-0 border-none bg-transparent px-1.5 text-xs text-zinc-300
-                   hover:bg-white/6 focus:ring-0 cursor-pointer [&_svg]:size-3"
+        id="frontman-agent-selector" ariaLabel="Agent" className=pickerTrigger
       >
         <span className="shrink-0 text-zinc-500"> {React.string("Agent")} </span>
         <span className="shrink-0 text-zinc-600"> {React.string("\u{B7}")} </span>
@@ -497,7 +493,7 @@ let make = (
 
             {switch (isModelsConfigLoading, modelConfigOption) {
             | (true, _) =>
-              <div className="inline-flex h-9 min-w-0 items-center gap-1 px-2 text-xs">
+              <div className=pickerLayout role="status">
                 <span className="shrink-0 text-zinc-500"> {React.string("Model")} </span>
                 <span className="shrink-0 text-zinc-600"> {React.string("\u{B7}")} </span>
                 <span className="truncate text-zinc-500"> {React.string("Loading...")} </span>
@@ -506,20 +502,19 @@ let make = (
               <button
                 type_="button"
                 onClick={_ => onConfigureProvider()}
-                className="inline-flex h-9 min-w-0 items-center gap-1 rounded-md px-2 text-xs
-                           text-violet-300 bg-violet-600/15 hover:bg-violet-600/25
-                           transition-colors cursor-pointer"
+                title="Configure provider"
+                className={`${pickerLayout} ${pickerFocus} rounded-md
+                            text-violet-300 bg-violet-600/15 hover:bg-violet-600/25
+                            transition-colors cursor-pointer`}
               >
                 <span className="shrink-0 text-zinc-500"> {React.string("Model")} </span>
                 <span className="shrink-0 text-zinc-600"> {React.string("\u{B7}")} </span>
                 <span className="truncate"> {React.string("Configure provider")} </span>
               </button>
             | (false, Some(configOption)) =>
-              <div className="min-w-0 overflow-hidden">
-                <ModelSelector
-                  configOption selectedValue={selectedModelValue->Option.getOr("")} onModelChange
-                />
-              </div>
+              <ModelSelector
+                configOption selectedValue={selectedModelValue->Option.getOr("")} onModelChange
+              />
             | (false, None) => React.null
             }}
           </div>
