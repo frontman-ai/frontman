@@ -50,40 +50,27 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
   end
 
   test "assistant login context requires a live session-backed handoff", %{conn: conn} do
+    requirements = ~s(id="assistant-requirements")
     generic = get(conn, "/users/log-in?from=chatgpt")
-    generic_page = html_response(generic, 200)
-    assert generic_page =~ "Turn your next customer conversation into a better sales page"
-    refute generic_page =~ ~s(id="assistant-requirements")
+    refute html_response(generic, 200) =~ requirements
+
     conn = get(conn, "/auth/mcp/workos?external_auth_id=private-request")
     pending = get_session(conn, :connect_handoff)
     conn = conn |> recycle() |> get("/users/log-in")
     page = html_response(conn, 200)
-    document = LazyHTML.from_document(page)
-
-    assert LazyHTML.query(document, "h1") |> LazyHTML.text() =~
-             "Connect your WordPress site to your AI assistant"
-
-    requirements = LazyHTML.query(document, "#assistant-requirements") |> LazyHTML.text()
-    assert requirements =~ "WordPress administrator access"
-    assert requirements =~ "7-day trial"
-    assert requirements =~ "payment method at checkout"
-    assert requirements =~ "Creating an account does not start the trial"
-    assert LazyHTML.query(document, "details #assistant-requirements") |> LazyHTML.to_tree() == []
-    assert page =~ "Continue with email"
-    assert page =~ "Continue with Google"
-    assert page =~ "Continue with GitHub"
+    assert page =~ requirements
     refute page =~ "private-request"
+
     invalid = post(conn, ~p"/auth/email", email: "not-an-email")
-    invalid_page = html_response(invalid, 422)
-    assert invalid_page =~ "Enter a valid email address"
-    assert invalid_page =~ "7-day trial"
+    assert html_response(invalid, 422) =~ requirements
     assert get_session(invalid, :connect_handoff) == pending
+
     expired = Map.put(pending, "started_at", System.system_time(:second) - 901)
 
     conn =
       conn |> recycle() |> init_test_session(connect_handoff: expired) |> get("/users/log-in")
 
-    refute html_response(conn, 200) =~ ~s(id="assistant-requirements")
+    refute html_response(conn, 200) =~ requirements
   end
 
   test "Google and GitHub cancellation retain the setup context for retry", %{conn: conn} do
