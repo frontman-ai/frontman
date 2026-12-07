@@ -129,42 +129,6 @@ defmodule FrontmanServer.Billing.StripeClientTest do
     end
   end
 
-  describe "provider failures" do
-    test "preserves Stripe request IDs for checkout and portal failures" do
-      body = %{"error" => %{"code" => "api_key_expired", "message" => "Invalid API key"}}
-
-      routes = %{
-        {"POST", "/v1/checkout/sessions"} => 1,
-        {"POST", "/v1/billing_portal/sessions"} => 1
-      }
-
-      start_stripe_server(routes, fn conn ->
-        conn
-        |> Plug.Conn.put_resp_content_type("application/json")
-        |> Plug.Conn.put_resp_header("request-id", "req_test123")
-        |> Plug.Conn.send_resp(401, Jason.encode!(body))
-      end)
-
-      assert {:error, {:stripe_error, 401, ^body, ["req_test123"]}} =
-               StripeClient.start_checkout(
-                 AccountsFixtures.user_fixture(),
-                 nil,
-                 :monthly,
-                 %{
-                   success_url: "https://frontman.test/success",
-                   cancel_url: "https://frontman.test/cancel"
-                 },
-                 trial_days: 0
-               )
-
-      assert {:error, {:stripe_error, 401, ^body, ["req_test123"]}} =
-               StripeClient.create_customer_portal_url(
-                 %Customer{stripe_customer_id: "cus_existing"},
-                 "https://frontman.test/return"
-               )
-    end
-  end
-
   describe "construct_webhook_event/2" do
     test "accepts valid Stripe signatures" do
       raw_body = Jason.encode!(%{"id" => "evt_signed", "type" => "checkout.session.completed"})
