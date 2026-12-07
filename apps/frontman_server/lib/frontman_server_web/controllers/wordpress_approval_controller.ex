@@ -24,16 +24,16 @@ defmodule FrontmanServerWeb.WordPressApprovalController do
 
   def authorize(conn, _params) do
     with %{"site" => site, "challenge" => challenge} <- conn.body_params,
-         true <- ConnectHandoff.launching_tab?(conn),
          {:ok, pending, installation} <- matching_launch(conn, site),
+         true <- ConnectHandoff.launching_tab?(conn, pending["launch"]),
          {:ok, request} <-
            WordPress.begin_setup_approval(
              conn.assigns.current_scope,
-             pending["onboarding_attempt_id"],
+             pending["launch"].marker,
              installation,
              challenge,
              ConnectHandoff.expires_at(pending),
-             continuation(conn, pending["ref"])
+             pending["launch"].next
            ) do
       query = URI.encode_query(%{page: "frontman-assistant-approval", request: request})
 
@@ -78,18 +78,10 @@ defmodule FrontmanServerWeb.WordPressApprovalController do
 
   def approve(conn, _), do: denied(conn)
 
-  defp continuation(conn, ref) do
-    case ConnectHandoff.same_tab_plan(conn, ref) do
-      {:ok, nil} -> "assistant"
-      {:ok, interval} when interval in [:monthly, :yearly] -> Atom.to_string(interval)
-      :error -> nil
-    end
-  end
-
   defp matching_launch(conn, site) when is_binary(site) do
-    with {:ok, pending} <- ConnectHandoff.pending(conn),
-         {:ok, installation} <- WordPress.installation_base(site),
-         ^installation <- ConnectHandoff.intended_site(conn, pending["ref"]) do
+    with {:ok, %{"launch" => %{installation: installation}} = pending} <-
+           ConnectHandoff.pending(conn),
+         {:ok, ^installation} <- WordPress.installation_base(site) do
       {:ok, pending, installation}
     else
       _ -> :error

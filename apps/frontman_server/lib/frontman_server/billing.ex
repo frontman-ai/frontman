@@ -30,8 +30,10 @@ defmodule FrontmanServer.Billing do
   Returns an error if either configured offer cannot be retrieved or represented accurately.
   """
   @spec checkout_offers(Scope.t()) :: {:ok, [checkout_offer()]} | {:error, term()}
-  def checkout_offers(%Scope{} = scope) do
-    if Subscriptions.checkout_eligible?(scope) do
+  def checkout_offers(%Scope{} = scope), do: checkout_offers(scope, subscription_access(scope))
+
+  def checkout_offers(%Scope{} = scope, access) do
+    if Subscriptions.checkout_eligible?(access) do
       billing_client().checkout_offers(trial_days: eligible_trial_days(scope))
     else
       {:ok, []}
@@ -45,7 +47,6 @@ defmodule FrontmanServer.Billing do
   """
   defdelegate subscription_access(scope), to: Subscriptions, as: :access
 
-  @spec trial_days() :: non_neg_integer()
   def trial_days do
     Application.fetch_env!(:frontman_server, :stripe) |> Keyword.fetch!(:trial_days)
   end
@@ -54,7 +55,7 @@ defmodule FrontmanServer.Billing do
   defdelegate upsert_subscription(scope, customer, attrs), to: Subscriptions
 
   def start_checkout(%Scope{} = scope, interval, return_urls) when is_map(return_urls) do
-    if Subscriptions.checkout_eligible?(scope) do
+    if Subscriptions.checkout_eligible?(subscription_access(scope)) do
       billing_client().start_checkout(Scope.user(scope), customer(scope), interval, return_urls,
         trial_days: eligible_trial_days(scope)
       )

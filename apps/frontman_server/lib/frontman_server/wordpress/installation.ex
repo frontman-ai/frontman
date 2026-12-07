@@ -14,7 +14,6 @@ defmodule FrontmanServer.WordPress.Installation do
   @dns_label ~r/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/i
   @numeric_label ~r/\A(?:[0-9]+|0x[0-9a-f]*)\z/i
 
-  @spec from_input(term()) :: {:ok, String.t()} | :error
   def from_input(value) when is_binary(value) and byte_size(value) <= @max_launch_bytes do
     case parse_url(value) do
       {:ok, origin, path, nil} ->
@@ -42,7 +41,6 @@ defmodule FrontmanServer.WordPress.Installation do
   end
 
   @doc "Builds a dashboard destination from the canonical base returned by `from_input/1`."
-  @spec dashboard_url(String.t(), String.t()) :: String.t()
   def dashboard_url(base, "install") do
     base <>
       "/wp-admin/plugin-install.php" <>
@@ -53,7 +51,6 @@ defmodule FrontmanServer.WordPress.Installation do
     base <> "/wp-admin/admin.php?page=frontman&frontman_intent=assistant"
   end
 
-  @spec matches_catalog?(String.t(), term()) :: boolean()
   def matches_catalog?(canonical_base, catalog_url) do
     matches_route?(canonical_base, catalog_url, @tools_route)
   end

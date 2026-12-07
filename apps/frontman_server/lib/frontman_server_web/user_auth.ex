@@ -38,16 +38,17 @@ defmodule FrontmanServerWeb.UserAuth do
   def log_in_user(conn, user, params \\ %{}) do
     user_return_to = get_session(conn, :user_return_to)
 
+    user_id = user.id
+
     pending_connect_handoff =
       case get_session(conn, :connect_handoff) do
-        %{"user_id" => nil} = pending -> Map.put(pending, "user_id", user.id)
-        %{} = pending -> pending
-        nil -> nil
+        %{"user_id" => nil} = pending -> Map.put(pending, "user_id", user_id)
+        %{"user_id" => ^user_id} = pending -> pending
+        _ -> nil
       end
 
     conn
     |> create_or_extend_session(user, params)
-    |> FrontmanServerWeb.ConnectHandoff.restore_site_launch(conn, user.id)
     |> put_session(:connect_handoff, pending_connect_handoff)
     |> complete_login(user, user_return_to)
   end
