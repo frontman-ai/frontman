@@ -2403,7 +2403,7 @@ __metadata:
     sury: "catalog:"
     sury-ppx: "catalog:"
     tailwind-merge: "npm:^3.7.0"
-    tailwindcss: "npm:^4.3.3"
+    tailwindcss: "npm:^4.3.5"
     tw-animate-css: "npm:^1.4.0"
     vite: "catalog:"
     vitest: "catalog:"
@@ -2692,7 +2692,7 @@ __metadata:
     "@vitejs/plugin-react": "npm:^6.1.2"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
-    tailwindcss: "npm:^4.3.3"
+    tailwindcss: "npm:^4.3.5"
     vite: "catalog:"
   languageName: unknown
   linkType: soft
@@ -11071,7 +11071,7 @@ __metadata:
     satori: "npm:^0.63.2"
     sharp: "npm:^0.35.5"
     sury: "catalog:"
-    tailwindcss: "npm:^4.3.3"
+    tailwindcss: "npm:^4.3.5"
     typescript: "npm:6.0.3"
     vite: "catalog:"
   languageName: unknown
@@ -14823,17 +14823,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tailwindcss@npm:4.3.5":
+"tailwindcss@npm:4.3.5, tailwindcss@npm:^4.3.5":
   version: 4.3.5
   resolution: "tailwindcss@npm:4.3.5"
   checksum: 10c0/a02a1759cc3aaad5d9b5da7919bc2d5570432960e0f933be752185ced814fc8a193885effd9628bc3067c81552c13293e469b8e46e5a43b148dbfc97f00b5994
-  languageName: node
-  linkType: hard
-
-"tailwindcss@npm:^4.3.3":
-  version: 4.3.3
-  resolution: "tailwindcss@npm:4.3.3"
-  checksum: 10c0/7e9cd7553cd890ffa5350efb0ca8971ba5435257d0f98bf0714994ac8f1fee5c7cdf9a9da47fe83e8ac995d728410837ac49d3ef5ea66b5afe1db312086ffae2
   languageName: node
   linkType: hard
 
