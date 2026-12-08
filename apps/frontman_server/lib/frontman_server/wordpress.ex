@@ -10,7 +10,7 @@ defmodule FrontmanServer.WordPress do
   alias FrontmanServer.Accounts.Scope
   alias FrontmanServer.Protocols.MCP.Schema
   alias FrontmanServer.{PublicURL, Repo}
-  alias FrontmanServer.WordPress.{Connection, Installation}
+  alias FrontmanServer.WordPress.{Connection, Installation, Origin}
 
   def list_sites(%Scope{} = scope) do
     Enum.map(owned_site_rows(scope), &site_summary/1)
@@ -147,7 +147,9 @@ defmodule FrontmanServer.WordPress do
     scope |> Scope.user_id() |> Connection.sites_for_user() |> Repo.all()
   end
 
-  defp site_summary(site), do: %{id: site.id, label: URI.parse(site.catalog_url).host}
+  defp site_summary(site) do
+    %{id: site.id, label: Origin.parse_connection(site.catalog_url).host}
+  end
 
   defp validated_tools(%{"tools" => tools} = catalog, deadline) do
     defaults = %{"resultType" => "complete", "ttlMs" => 0, "cacheScope" => "private"}
@@ -222,16 +224,7 @@ defmodule FrontmanServer.WordPress do
     request(url, connection.username, connection.password, method, body, timeout)
   end
 
-  defp origin(url) do
-    case URI.parse(url) do
-      %URI{scheme: "https", host: host, userinfo: nil, fragment: nil, port: port}
-      when is_binary(host) and byte_size(host) > 0 ->
-        {:ok, {String.downcase(host), port}}
-
-      _ ->
-        {:error, :invalid_url}
-    end
-  end
+  defp origin(url), do: url |> Origin.parse_connection() |> Origin.key()
 
   defp request(url, username, password, method, body, timeout \\ 15_000) do
     started = System.monotonic_time(:millisecond)
