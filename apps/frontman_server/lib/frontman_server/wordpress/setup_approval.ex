@@ -38,7 +38,8 @@ defmodule FrontmanServer.WordPress.SetupApproval do
     now = System.system_time(:second)
 
     with true <- deadline > now,
-         {:ok, ^site} <- Installation.from_input(site),
+         true <- is_binary(site) and byte_size(site) <= 512,
+         {:ok, ^site} <- Installation.site_base(site),
          {:ok, digest} <- decode_secret(challenge) do
       request = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
 
