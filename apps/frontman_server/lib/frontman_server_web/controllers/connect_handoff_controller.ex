@@ -4,6 +4,7 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
   alias FrontmanServer.Billing
   alias FrontmanServer.Observability.MCPHandoff
   alias FrontmanServer.WordPress
+  alias FrontmanServer.WordPress.Installation
   alias FrontmanServerWeb.{ConnectHandoff, UserAuth}
 
   def create(conn, %{"external_auth_id" => id})
@@ -64,15 +65,18 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     ref = params["ref"]
 
     with true <- valid_journey?(conn, ref),
-         {:ok, site, destination} <-
-           WordPress.setup_launch(params["site_url"], params["setup_action"]) do
+         {:ok, action} <- launch_action(params["setup_action"]),
+         {:ok, site} <- Installation.from_input(params["site_url"]) do
       conn
       |> ConnectHandoff.put_intended_site(ref, site)
       |> put_status(:see_other)
-      |> redirect(external: destination)
+      |> redirect(external: Installation.dashboard_url(site, action))
     else
       false ->
         expired(conn)
+
+      {:error, message} ->
+        conn |> put_flash(:error, message) |> redirect(to: journey_path(ref))
 
       :error ->
         conn
@@ -161,7 +165,9 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
 
         case setup do
           {:return_to_assistant, :none} ->
-            conn |> put_session(:setup_site_id, selected.id) |> complete_pending(pending)
+            conn
+            |> put_session(:setup_site_id, selected.id)
+            |> complete_pending(pending, status, sites, selected, setup)
 
           _ ->
             record_handoff(conn, pending, :completion, blocker)
@@ -280,12 +286,19 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
 
   defp setup_sites(conn), do: setup_sites(conn, conn.params["ref"])
 
-  defp setup_sites(conn, ref),
-    do:
-      WordPress.list_setup_sites(
-        conn.assigns.current_scope,
-        ConnectHandoff.intended_site(conn, ref)
-      )
+  defp setup_sites(conn, ref) do
+    sites_for_target(conn.assigns.current_scope, ConnectHandoff.intended_site(conn, ref))
+  end
+
+  defp sites_for_target(scope, nil), do: WordPress.list_sites(scope)
+
+  defp sites_for_target(scope, target) do
+    case WordPress.connection_status_for_installation(scope, target) do
+      {:connected, site} -> [site]
+      :installation_not_connected -> []
+      :no_connected_sites -> []
+    end
+  end
 
   defp selected_page_site([site], _id), do: site
   defp selected_page_site(sites, id), do: selected_from_sites(sites, id)
@@ -303,7 +316,7 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
 
     revision(
       scope,
-      WordPress.list_setup_sites(scope, target),
+      sites_for_target(scope, target),
       Billing.subscription_access(scope),
       target
     )
@@ -315,6 +328,9 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     |> then(&:crypto.hash(:sha256, &1))
     |> Base.url_encode64(padding: false)
   end
+
+  defp launch_action(action) when action in ["install", "open"], do: {:ok, action}
+  defp launch_action(_), do: {:error, "Choose whether to install or open the WordPress plugin."}
 
   defp valid_journey?(conn, ref) when ref in [nil, ""], do: ConnectHandoff.pending(conn) == :error
   defp valid_journey?(conn, ref), do: match?({:ok, _}, pending(conn, ref))
@@ -383,7 +399,7 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     |> render(:expired, page_title: "Resume your connection")
   end
 
-  defp complete_pending(conn, pending) do
+  defp complete_pending(conn, pending, status, sites, selected, setup) do
     with {:ok, url} <-
            FrontmanServer.Accounts.complete_oauth2(
              conn.assigns.current_scope,
@@ -406,10 +422,7 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
           "Your assistant could not authorize this account. Try again or restart from your original assistant."
         )
         |> put_status(:bad_request)
-        |> render_checkpoint(
-          pending["ref"],
-          Billing.subscription_access(conn.assigns.current_scope)
-        )
+        |> render_checkpoint(pending["ref"], status, sites, selected, setup)
     end
   end
 

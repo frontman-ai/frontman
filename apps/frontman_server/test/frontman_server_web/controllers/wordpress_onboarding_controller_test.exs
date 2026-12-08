@@ -211,6 +211,20 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
     page = invalid |> recycle() |> get(redirected_to(invalid)) |> html_response(200)
     assert page =~ "Enter an HTTPS WordPress site URL"
     assert page =~ "Finish connecting studio.example"
+
+    invalid_action =
+      current
+      |> recycle()
+      |> post("/wordpress/connect/launch",
+        ref: ref,
+        site_url: "https://other.example",
+        setup_action: "unknown"
+      )
+
+    assert redirected_to(invalid_action) == redirected_to(second)
+    page = invalid_action |> recycle() |> get(redirected_to(invalid_action)) |> html_response(200)
+    assert page =~ "Choose whether to install or open the WordPress plugin."
+    assert page =~ "Finish connecting studio.example"
   end
 
   test "site selection does not buy access or name a particular assistant", %{conn: conn} do
