@@ -12,7 +12,7 @@ defmodule FrontmanServer.Billing.Client do
   alias FrontmanServer.Accounts.User
   alias FrontmanServer.Billing.Customer
 
-  @callback checkout_offers(trial_eligible: boolean()) ::
+  @callback checkout_offers(trial_days: non_neg_integer()) ::
               {:ok, [FrontmanServer.Billing.checkout_offer()]} | {:error, term()}
 
   @optional_callbacks checkout_offers: 1
@@ -22,7 +22,7 @@ defmodule FrontmanServer.Billing.Client do
               Customer.t() | nil,
               FrontmanServer.Billing.interval(),
               %{success_url: String.t(), cancel_url: String.t()},
-              trial_eligible: boolean()
+              trial_days: non_neg_integer()
             ) :: {:ok, map()} | {:error, term()}
 
   @callback create_customer_portal_url(Customer.t(), String.t()) ::

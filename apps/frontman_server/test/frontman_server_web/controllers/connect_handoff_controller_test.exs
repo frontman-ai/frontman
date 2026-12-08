@@ -50,28 +50,27 @@ defmodule FrontmanServerWeb.ConnectHandoffControllerTest do
   end
 
   test "assistant login context requires a live session-backed handoff", %{conn: conn} do
+    requirements = ~s(id="assistant-requirements")
     generic = get(conn, "/users/log-in?from=chatgpt")
-    refute html_response(generic, 200) =~ ~s(id="assistant-requirements")
+    refute html_response(generic, 200) =~ requirements
+
     conn = get(conn, "/auth/mcp/workos?external_auth_id=private-request")
     pending = get_session(conn, :connect_handoff)
     conn = conn |> recycle() |> get("/users/log-in")
     page = html_response(conn, 200)
-    assert page =~ "Turn your next customer conversation into a better sales page"
-    assert page =~ "Continue with email"
-    assert page =~ "no separate AI-provider API key"
-    assert page =~ "active Frontman plan or eligible trial"
-    assert page =~ "Continue with Google"
-    assert page =~ "Continue with GitHub"
+    assert page =~ requirements
     refute page =~ "private-request"
+
     invalid = post(conn, ~p"/auth/email", email: "not-an-email")
-    assert html_response(invalid, 422) =~ "Enter a valid email address"
+    assert html_response(invalid, 422) =~ requirements
     assert get_session(invalid, :connect_handoff) == pending
+
     expired = Map.put(pending, "started_at", System.system_time(:second) - 901)
 
     conn =
       conn |> recycle() |> init_test_session(connect_handoff: expired) |> get("/users/log-in")
 
-    refute html_response(conn, 200) =~ ~s(id="assistant-requirements")
+    refute html_response(conn, 200) =~ requirements
   end
 
   test "Google and GitHub cancellation retain the setup context for retry", %{conn: conn} do

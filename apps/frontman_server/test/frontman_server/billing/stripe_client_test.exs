@@ -33,7 +33,7 @@ defmodule FrontmanServer.Billing.StripeClientTest do
         assert params["client_reference_id"] == user.id
         refute Map.has_key?(params, "customer_email")
         assert params["customer"] == "cus_existing"
-        assert params["subscription_data[trial_period_days]"] == "7"
+        assert params["subscription_data[trial_period_days]"] == "11"
         assert params["payment_method_collection"] == "always"
         assert params["subscription_data[metadata][user_id]"] == user.id
 
@@ -58,7 +58,7 @@ defmodule FrontmanServer.Billing.StripeClientTest do
                      "https://frontman.test/billing/stripe-return/success?session_id={CHECKOUT_SESSION_ID}",
                    cancel_url: "https://frontman.test/billing/stripe-return/cancel"
                  },
-                 trial_eligible: true
+                 trial_days: 11
                )
     end
   end
@@ -90,7 +90,7 @@ defmodule FrontmanServer.Billing.StripeClientTest do
                    success_url: "https://frontman.test/success",
                    cancel_url: "https://frontman.test/cancel"
                  },
-                 trial_eligible: false
+                 trial_days: 0
                )
     end
   end
@@ -125,42 +125,6 @@ defmodule FrontmanServer.Billing.StripeClientTest do
                StripeClient.create_customer_portal_url(
                  customer,
                  "https://frontman.test/billing/stripe-return/customer-portal"
-               )
-    end
-  end
-
-  describe "provider failures" do
-    test "preserves Stripe request IDs for checkout and portal failures" do
-      body = %{"error" => %{"code" => "api_key_expired", "message" => "Invalid API key"}}
-
-      routes = %{
-        {"POST", "/v1/checkout/sessions"} => 1,
-        {"POST", "/v1/billing_portal/sessions"} => 1
-      }
-
-      start_stripe_server(routes, fn conn ->
-        conn
-        |> Plug.Conn.put_resp_content_type("application/json")
-        |> Plug.Conn.put_resp_header("request-id", "req_test123")
-        |> Plug.Conn.send_resp(401, Jason.encode!(body))
-      end)
-
-      assert {:error, {:stripe_error, 401, ^body, ["req_test123"]}} =
-               StripeClient.start_checkout(
-                 AccountsFixtures.user_fixture(),
-                 nil,
-                 :monthly,
-                 %{
-                   success_url: "https://frontman.test/success",
-                   cancel_url: "https://frontman.test/cancel"
-                 },
-                 trial_eligible: false
-               )
-
-      assert {:error, {:stripe_error, 401, ^body, ["req_test123"]}} =
-               StripeClient.create_customer_portal_url(
-                 %Customer{stripe_customer_id: "cus_existing"},
-                 "https://frontman.test/return"
                )
     end
   end

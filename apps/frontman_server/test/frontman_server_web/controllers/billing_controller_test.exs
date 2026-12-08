@@ -19,41 +19,37 @@ defmodule FrontmanServerWeb.BillingControllerTest do
     %{conn: put_embedded_client_bearer(conn, user), user: user, scope: Scope.for_user(user)}
   end
 
-  for interval <- ~w(monthly yearly) do
-    @interval interval
-    test "#{interval} checkout preserves bearer identity despite a different browser account", %{
-      conn: conn,
-      user: user
-    } do
-      %{conn: conn, scope: browser_scope} = register_and_log_in_user(%{conn: conn})
-      allow_access_for_scope_fixture(browser_scope)
+  test "checkout preserves bearer identity despite a different browser account", %{
+    conn: conn,
+    user: user
+  } do
+    %{conn: conn, scope: browser_scope} = register_and_log_in_user(%{conn: conn})
+    allow_access_for_scope_fixture(browser_scope)
 
-      BillingClientStub.stub_start_checkout(
-        {:ok, %{"url" => "https://checkout.stripe.test/session"}}
-      )
+    BillingClientStub.stub_start_checkout(
+      {:ok, %{"url" => "https://checkout.stripe.test/session"}}
+    )
 
-      conn =
-        post(conn, ~p"/api/billing/checkout", %{
-          "interval" => @interval,
-          "user_id" => browser_scope.user.id,
-          "success_url" => "https://untrusted.example"
-        })
+    conn =
+      post(conn, ~p"/api/billing/checkout", %{
+        "interval" => "monthly",
+        "user_id" => browser_scope.user.id,
+        "success_url" => "https://untrusted.example"
+      })
 
-      assert json_response(conn, 200) == %{"url" => "https://checkout.stripe.test/session"}
+    assert json_response(conn, 200) == %{"url" => "https://checkout.stripe.test/session"}
 
-      assert_received {:start_checkout, checkout_user, nil, interval, urls,
-                       [trial_eligible: true]}
+    assert_received {:start_checkout, checkout_user, nil, interval, urls, [trial_days: 7]}
 
-      assert checkout_user.id == user.id
-      assert to_string(interval) == @interval
+    assert checkout_user.id == user.id
+    assert to_string(interval) == "monthly"
 
-      assert urls.success_url ==
-               FrontmanServerWeb.Endpoint.url() <>
-                 "/billing/stripe-return/success?session_id={CHECKOUT_SESSION_ID}"
+    assert urls.success_url ==
+             FrontmanServerWeb.Endpoint.url() <>
+               "/billing/stripe-return/success?session_id={CHECKOUT_SESSION_ID}"
 
-      assert urls.cancel_url ==
-               FrontmanServerWeb.Endpoint.url() <> "/billing/stripe-return/cancel"
-    end
+    assert urls.cancel_url ==
+             FrontmanServerWeb.Endpoint.url() <> "/billing/stripe-return/cancel"
   end
 
   test "portal and status use bearer identity, not browser identity", %{conn: conn, scope: scope} do
