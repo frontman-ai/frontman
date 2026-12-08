@@ -41,7 +41,7 @@ defmodule FrontmanServer.WordPress.SetupApprovalTest do
 
   test "inspection and approval require the verifier, live request and exact installation" do
     g = grant_fixture(user_fixture())
-    expected = {:ok, %{email: g.scope.user.email, status: :pending}}
+    expected = {:ok, %{email: g.scope.user.email, status: :pending, continuation: nil}}
     assert WordPress.inspect_setup_approval(g.request, @site <> "/", g.verifier) == expected
 
     for {request, site, verifier} <- [
@@ -88,7 +88,7 @@ defmodule FrontmanServer.WordPress.SetupApprovalTest do
     g = grant_fixture(user_fixture(), "yearly")
     claim = &WordPress.consume_setup_return/3
 
-    assert {:ok, %{status: :pending, continuation: "checkout"}} =
+    assert {:ok, %{status: :pending, continuation: "yearly"}} =
              WordPress.inspect_setup_approval(g.request, @site, g.verifier)
 
     assert claim.(g.scope, g.attempt, @site) == @invalid
@@ -102,11 +102,10 @@ defmodule FrontmanServer.WordPress.SetupApprovalTest do
       assert claim.(scope, attempt, site) == @invalid
     end
 
-    assert claim.(g.scope, g.attempt, @site) == {:ok, {:checkout, :yearly}}
+    assert claim.(g.scope, g.attempt, @site) == {:ok, "yearly"}
     assert claim.(g.scope, g.attempt, @site) == @invalid
 
-    # Back in the WordPress page still offers a way forward, never another automatic checkout.
-    assert {:ok, %{status: :approved, continuation: "assistant"}} =
+    assert {:ok, %{status: :approved, continuation: "returned"}} =
              WordPress.inspect_setup_approval(g.request, @site, g.verifier)
   end
 
@@ -132,7 +131,7 @@ defmodule FrontmanServer.WordPress.SetupApprovalTest do
   test "assistant approval returns to the assistant once" do
     g = grant_fixture(user_fixture(), "assistant")
     assert {:ok, _} = finish(g)
-    assert WordPress.consume_setup_return(g.scope, g.attempt, @site) == {:ok, :assistant}
+    assert WordPress.consume_setup_return(g.scope, g.attempt, @site) == {:ok, "assistant"}
     assert WordPress.consume_setup_return(g.scope, g.attempt, @site) == @invalid
   end
 
@@ -163,7 +162,7 @@ defmodule FrontmanServer.WordPress.SetupApprovalTest do
         assert [%{id: ^id}] = WordPress.list_sites(g.scope)
 
         claims = compete(fn -> WordPress.consume_setup_return(g.scope, g.attempt, @site) end)
-        assert Enum.sort(claims) == [@invalid, {:ok, {:checkout, :monthly}}]
+        assert Enum.sort(claims) == [@invalid, {:ok, "monthly"}]
 
         assert {:ok, %{status: :approved}} =
                  WordPress.inspect_setup_approval(g.request, @site, g.verifier)
