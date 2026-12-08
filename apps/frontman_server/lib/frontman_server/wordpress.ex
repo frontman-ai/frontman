@@ -10,7 +10,7 @@ defmodule FrontmanServer.WordPress do
   alias FrontmanServer.Accounts.Scope
   alias FrontmanServer.Protocols.MCP.Schema
   alias FrontmanServer.{PublicURL, Repo}
-  alias FrontmanServer.WordPress.{Connection, Origin, SetupApproval}
+  alias FrontmanServer.WordPress.{Connection, SetupApproval}
   alias FrontmanServer.WordPress.Installation.Endpoints
 
   def list_sites(%Scope{} = scope) do
@@ -161,7 +161,7 @@ defmodule FrontmanServer.WordPress do
     site_ids
     |> Enum.group_by(fn id ->
       case Map.fetch(connections, id) do
-        {:ok, connection} -> origin(connection.catalog_url)
+        {:ok, connection} -> Connection.origin(connection.catalog_url)
         :error -> {:missing, id}
       end
     end)
@@ -210,8 +210,8 @@ defmodule FrontmanServer.WordPress do
               is_binary(password) and byte_size(catalog_url) <= 2048 and
               byte_size(call_url) <= 2048 and byte_size(username) in 1..255 and
               byte_size(password) in 1..256 do
-    with {:ok, origin} <- origin(catalog_url),
-         {:ok, ^origin} <- origin(call_url),
+    with {:ok, origin} <- Connection.origin(catalog_url),
+         {:ok, ^origin} <- Connection.origin(call_url),
          %{valid?: true} = changeset <-
            Connection.changeset(
              %Connection{user_id: Scope.user_id(scope)},
@@ -250,9 +250,7 @@ defmodule FrontmanServer.WordPress do
     scope |> Scope.user_id() |> Connection.sites_for_user() |> Repo.all()
   end
 
-  defp site_summary(site) do
-    %{id: site.id, label: Origin.parse_connection(site.catalog_url).host}
-  end
+  defp site_summary(site), do: %{id: site.id, label: URI.parse(site.catalog_url).host}
 
   defp validated_tools(%{"tools" => tools} = catalog, deadline) do
     defaults = %{"resultType" => "complete", "ttlMs" => 0, "cacheScope" => "private"}
@@ -326,8 +324,6 @@ defmodule FrontmanServer.WordPress do
 
     request(url, connection.username, connection.password, method, body, timeout)
   end
-
-  defp origin(url), do: url |> Origin.parse_connection() |> Origin.key()
 
   defp request(url, username, password, method, body, timeout) do
     kind = if method == :get, do: :catalog, else: :call

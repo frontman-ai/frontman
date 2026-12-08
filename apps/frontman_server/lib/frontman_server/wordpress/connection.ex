@@ -40,6 +40,18 @@ defmodule FrontmanServer.WordPress.Connection do
   def owned_ids(user_id, ids),
     do: where(owned(user_id), [connection], connection.id in ^ids)
 
+  def origin(url) when is_binary(url), do: url |> URI.parse() |> origin()
+
+  def origin(%{scheme: scheme, host: host} = uri)
+      when is_binary(scheme) and is_binary(host) and host != "" do
+    if String.downcase(scheme) == "https" and is_nil(Map.get(uri, :userinfo)) and
+         is_nil(Map.get(uri, :fragment)),
+       do: {:ok, {String.downcase(host), Map.get(uri, :port, 443)}},
+       else: {:error, :invalid_url}
+  end
+
+  def origin(_), do: {:error, :invalid_url}
+
   def changeset(connection, attrs) do
     connection
     |> cast(attrs, [:catalog_url, :call_url, :username, :password])
