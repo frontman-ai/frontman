@@ -2471,7 +2471,7 @@ __metadata:
     "@tiptap/extension-text": "npm:3.32.2"
     "@tiptap/extensions": "npm:3.32.2"
     "@tiptap/pm": "npm:3.32.2"
-    "@tiptap/react": "npm:3.32.2"
+    "@tiptap/react": "npm:3.33.0"
     "@types/babel__core": "npm:^7"
     "@types/react": "npm:^19.3.0"
     "@types/react-dom": "npm:^19.3.0"
@@ -6271,18 +6271,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tiptap/react@npm:3.32.2":
-  version: 3.32.2
-  resolution: "@tiptap/react@npm:3.32.2"
+"@tiptap/react@npm:3.33.0":
+  version: 3.33.0
+  resolution: "@tiptap/react@npm:3.33.0"
   dependencies:
-    "@tiptap/extension-bubble-menu": "npm:3.32.2"
-    "@tiptap/extension-floating-menu": "npm:3.32.2"
+    "@tiptap/extension-bubble-menu": "npm:3.33.0"
+    "@tiptap/extension-floating-menu": "npm:3.33.0"
     "@types/use-sync-external-store": "npm:^0.0.6"
     fast-equals: "npm:^5.3.3"
     use-sync-external-store: "npm:^1.4.0"
   peerDependencies:
-    "@tiptap/core": 3.32.2
-    "@tiptap/pm": 3.32.2
+    "@tiptap/core": 3.33.0
+    "@tiptap/pm": 3.33.0
     "@types/react": ^17.0.0 || ^18.0.0 || ^19.0.0
     "@types/react-dom": ^17.0.0 || ^18.0.0 || ^19.0.0
     react: ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -6292,7 +6292,7 @@ __metadata:
       optional: true
     "@tiptap/extension-floating-menu":
       optional: true
-  checksum: 10c0/9e6fcd169ab1a8cfb342dbdcd474f9456dbb89da7273c8b4833c88e9fcf0738840d719220c973113c00819922bd0fc84e04ab1e062e9f27c7a21f65150205c5f
+  checksum: 10c0/f83e7e83148302de8f3c598f178a2e6417523098584beb953d466ed4ca609f8ecc49df2818e6fe6fab021f48fb8a30a59f07f9fe4b762c561f1b5b8037a030d5
   languageName: node
   linkType: hard
 
