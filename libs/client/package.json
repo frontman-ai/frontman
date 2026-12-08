@@ -84,7 +84,7 @@
 		"@tiptap/core": "3.32.2",
 		"@tiptap/extension-document": "3.32.2",
 		"@tiptap/extension-paragraph": "3.32.2",
-		"@tiptap/extension-placeholder": "3.32.2",
+		"@tiptap/extension-placeholder": "3.33.0",
 		"@tiptap/extension-text": "3.32.2",
 		"@tiptap/extensions": "3.32.2",
 		"@tiptap/pm": "3.32.2",
