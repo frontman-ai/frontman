@@ -16,6 +16,15 @@ defmodule FrontmanServer.WordPress do
     Enum.map(owned_site_rows(scope), &site_summary/1)
   end
 
+  def dashboard_destination(input, action) when action in ["install", "open"] do
+    case Installation.from_input(input) do
+      {:ok, site} -> {:ok, site, Installation.dashboard_url(site, action)}
+      :error -> {:error, :invalid_site}
+    end
+  end
+
+  def dashboard_destination(_input, _action), do: {:error, :invalid_action}
+
   def find_connected_site(%Scope{} = scope, canonical_address)
       when is_binary(canonical_address) do
     sites = owned_site_rows(scope)
