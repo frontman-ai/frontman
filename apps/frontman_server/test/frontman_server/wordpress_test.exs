@@ -10,17 +10,18 @@ defmodule FrontmanServer.WordPressTest do
   test "list_sites returns all owned sites, including legacy catalogs" do
     owner = user_fixture()
     scope = Scope.for_user(owner)
-    legacy = insert_site(owner, "https://legacy.example/tools")
+    legacy = insert_site(owner, "https://Legacy.example:8443/My%2FBlog/wp-json/frontman/v1/tools")
     current = insert_site(owner, "https://studio.example/wp-json/frontman/v1/tools")
     insert_site(user_fixture(), legacy.catalog_url)
 
     expected =
       Enum.sort_by(
-        [%{id: legacy.id, label: "legacy.example"}, %{id: current.id, label: "studio.example"}],
+        [%{id: legacy.id, label: "Legacy.example"}, %{id: current.id, label: "studio.example"}],
         & &1.id
       )
 
     assert WordPress.list_sites(scope) == expected
+    assert WordPress.find_connected_site(scope, "https://legacy.example:8443/My%2FBlog") == nil
   end
 
   test "find_connected_site requires an owned exact match and picks the lowest duplicate ID" do
