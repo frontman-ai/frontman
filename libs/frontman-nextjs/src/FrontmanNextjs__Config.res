@@ -11,25 +11,6 @@ let defaultHost = switch Bindings.Process.env->Dict.get("FRONTMAN_HOST") {
 | _ => Hosts.apiHost
 }
 
-let normalizeHost = (host: string): string => {
-  let trimmed = host->String.trim
-  let candidate = switch trimmed->String.includes("://") {
-  | true => trimmed
-  | false => "https://" ++ trimmed
-  }
-
-  try {
-    let parsed = WebAPI.URL.make(~url=candidate)
-    let normalized = switch parsed.port {
-    | "" | "443" => parsed.hostname
-    | port => `${parsed.hostname}:${port}`
-    }
-    normalized->String.toLowerCase
-  } catch {
-  | _ => trimmed->String.toLowerCase
-  }
-}
-
 @@live
 type t = {
   isDev: bool,
@@ -57,7 +38,7 @@ let make = (
   ~projectRoot=None,
   ~sourceRoot=None,
 ) => {
-  let host = host->Option.getOr(defaultHost)->normalizeHost
+  let host = host->Option.getOr(defaultHost)->Hosts.normalizeConfiguredHost
 
   let isDev = isDev->Option.getOr(host != Hosts.apiHost->String.toLowerCase)
 
@@ -77,16 +58,7 @@ let make = (
   let sourceRoot = sourceRoot->Option.getOr(projectRoot)
 
   let clientUrl = clientUrl->Option.getOr({
-    let baseUrl =
-      Bindings.Process.env
-      ->Dict.get("FRONTMAN_CLIENT_URL")
-      ->Option.getOr(
-        switch isDev {
-        | true => Hosts.devClientJs
-        | false => Hosts.clientJs
-        },
-      )
-    let url = WebAPI.URL.make(~url=baseUrl)
+    let url = WebAPI.URL.make(~url=Hosts.defaultClientUrl(~isDev))
     url.searchParams->WebAPI.URLSearchParams.set(~name="clientName", ~value="nextjs")
     url.searchParams->WebAPI.URLSearchParams.set(~name="host", ~value=host)
     url.href
@@ -108,12 +80,7 @@ let make = (
     serverVersion,
     host,
     clientUrl,
-    clientCssUrl: clientCssUrl->Option.orElse(
-      switch isDev {
-      | true => None
-      | false => Some(Hosts.clientCss)
-      },
-    ),
+    clientCssUrl: clientCssUrl->Option.orElse(Hosts.defaultClientCssUrl(~isDev)),
     entrypointUrl,
     projectRoot,
     sourceRoot,
