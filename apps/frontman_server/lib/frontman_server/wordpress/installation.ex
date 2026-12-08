@@ -9,66 +9,20 @@ defmodule FrontmanServer.WordPress.Installation do
 
   @tools_route "/frontman/v1/tools"
   @max_url_bytes 2048
-  @max_launch_bytes 512
   @dns_label ~r/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/i
   @numeric_label ~r/\A(?:[0-9]+|0x[0-9a-f]*)\z/i
 
-  def from_input(value) when is_binary(value) and byte_size(value) <= @max_launch_bytes do
-    case parse_url(value) do
-      {:ok, origin, path, nil} ->
-        base_path =
-          path
-          |> String.replace_suffix("/", "")
-          |> String.replace(~r{/wp-admin(?:/.*)?$|/frontman$}, "")
-          |> String.replace_suffix("/index.php", "")
-
-        {:ok, origin <> base_path}
-
-      _ ->
-        :error
-    end
-  end
-
-  def from_input(_value), do: :error
-
-  @doc "Reads an installation base (not an admin or editor launch URL) reported by WordPress."
-  def site_base(value) do
-    case parse_url(value) do
-      {:ok, origin, path, nil} -> {:ok, origin <> String.replace_suffix(path, "/", "")}
-      _ -> :error
-    end
-  end
-
-  @doc "Builds a dashboard destination from the canonical base returned by `from_input/1`."
-  def dashboard_url(base, "install") do
-    base <>
-      "/wp-admin/plugin-install.php" <>
-      "?tab=plugin-information&plugin=frontman-agentic-ai-editor"
-  end
-
-  def dashboard_url(base, "open") do
-    base <> "/wp-admin/admin.php?page=frontman&frontman_intent=assistant"
-  end
-
   def matches_catalog?(canonical_base, catalog_url) do
-    matches_route?(canonical_base, catalog_url, @tools_route)
-  end
-
-  def matches_call?(canonical_base, call_url) do
-    matches_route?(canonical_base, call_url, @tools_route <> "/call")
-  end
-
-  defp matches_route?(canonical_base, url, route) do
-    with {:ok, origin, path, query} <- parse_url(url),
-         {:ok, base_path} <- route_base_path(path, query, route) do
+    with {:ok, origin, path, query} <- parse_url(catalog_url),
+         {:ok, base_path} <- catalog_base_path(path, query) do
       canonical_base == origin <> base_path
     else
       _ -> false
     end
   end
 
-  defp route_base_path(path, nil, route) do
-    suffixes = ["/index.php/wp-json" <> route, "/wp-json" <> route]
+  defp catalog_base_path(path, nil) do
+    suffixes = ["/index.php/wp-json" <> @tools_route, "/wp-json" <> @tools_route]
 
     case Enum.find(suffixes, &String.ends_with?(path, &1)) do
       nil -> :error
@@ -76,9 +30,9 @@ defmodule FrontmanServer.WordPress.Installation do
     end
   end
 
-  defp route_base_path(path, "rest_route=" <> route, expected) do
+  defp catalog_base_path(path, "rest_route=" <> route) do
     case URI.decode(route) do
-      ^expected ->
+      @tools_route ->
         {:ok, path |> String.replace_suffix("/", "") |> String.replace_suffix("/index.php", "")}
 
       _ ->
@@ -86,7 +40,7 @@ defmodule FrontmanServer.WordPress.Installation do
     end
   end
 
-  defp route_base_path(_path, _query, _expected), do: :error
+  defp catalog_base_path(_path, _query), do: :error
 
   defp parse_url(value) when is_binary(value) and byte_size(value) in 1..@max_url_bytes do
     with true <- String.valid?(value),
