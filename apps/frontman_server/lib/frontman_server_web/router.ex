@@ -112,6 +112,7 @@ defmodule FrontmanServerWeb.Router do
     pipe_through([:connect_handoff, :browser, :require_authenticated_user])
 
     get("/wordpress/connect", ConnectHandoffController, :setup)
+    post("/wordpress/connect/launch", ConnectHandoffController, :launch, log: false)
     post("/wordpress/connect/site", ConnectHandoffController, :select_site, log: false)
     get("/wordpress/connect/status", ConnectHandoffController, :status, log: false)
     post("/wordpress/connect/checkout", ConnectHandoffController, :checkout, log: false)

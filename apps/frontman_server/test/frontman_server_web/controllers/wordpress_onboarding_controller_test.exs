@@ -23,6 +23,7 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
     for {method, path} <- [
           {:get, "/wordpress/connect"},
           {:get, "/wordpress/connect/status"},
+          {:post, "/wordpress/connect/launch"},
           {:post, "/wordpress/connect/site"},
           {:post, "/wordpress/connect/checkout"},
           {:post, "/wordpress/connect/portal"}
@@ -59,6 +60,89 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
     refute page =~ "/wordpress/connect/portal"
   end
 
+  test "a launched installation advances only after that installation is saved by this account",
+       %{conn: conn} do
+    for journey <- [:handoff, :generic] do
+      user = Accounts.user_fixture()
+      conn = conn |> recycle() |> log_in_user(user)
+
+      {shown, path, ref} =
+        case journey do
+          :handoff ->
+            started = get(conn, "/auth/mcp/workos?external_auth_id=original")
+            path = redirected_to(started)
+
+            {started |> recycle() |> get(path), path,
+             get_session(started, :connect_handoff)["ref"]}
+
+          :generic ->
+            {get(conn, "/wordpress/connect"), "/wordpress/connect", ""}
+        end
+
+      poll = fn conn ->
+        conn |> recycle() |> get("/wordpress/connect/status", ref: ref) |> json_response(200)
+      end
+
+      launch =
+        shown
+        |> recycle()
+        |> post("/wordpress/connect/launch",
+          site_url: "https://studio.example/blog/wp-admin/",
+          setup_action: "install",
+          ref: ref
+        )
+
+      destination =
+        "https://studio.example/blog/wp-admin/plugin-install.php?tab=plugin-information&plugin=frontman-agentic-ai-editor"
+
+      assert redirected_to(launch, 303) == destination
+
+      waiting = poll.(launch)
+      catalog = "https://studio.example/blog/wp-json/frontman/v1/tools"
+      insert_site(Accounts.user_fixture(), catalog)
+      other = insert_site(user, "https://studio.example/other/wp-json/frontman/v1/tools")
+      assert poll.(launch) == waiting
+      page = launch |> recycle() |> get(path) |> html_response(200)
+      refute page =~ ~s(id="checkout-plan")
+      refute page =~ ~s(id="connect-continue")
+
+      rejected =
+        launch
+        |> recycle()
+        |> post("/wordpress/connect/checkout", ref: ref, interval: "monthly")
+
+      assert redirected_to(rejected) == path
+
+      if journey == :handoff do
+        rejected =
+          launch
+          |> recycle()
+          |> post("/auth/mcp/workos/pending", ref: ref, site_id: other.id)
+
+        assert response(rejected, 403)
+      end
+
+      insert_site(user, catalog)
+      refute poll.(launch) == waiting
+
+      document =
+        launch |> recycle() |> get(path) |> html_response(200) |> LazyHTML.from_document()
+
+      assert LazyHTML.query(document, "#checkout-plan") |> LazyHTML.to_tree() != []
+
+      if journey == :generic do
+        BillingFixtures.subscription_for_scope_fixture(Scope.for_user(user))
+        finished = launch |> recycle() |> get(path)
+        assert html_response(finished, 200) =~ ~s(id="connect-finished")
+
+        assert finished |> recycle() |> get(path) |> html_response(200) =~
+                 ~s(id="connect-change-site")
+      end
+    end
+
+    assert PaperTiger.Test.requests(method: :post, path: "/v1/checkout/sessions") == []
+  end
+
   test "a stale saved selection falls back to the sole owned site without accepting foreign submissions",
        %{conn: conn} do
     scope = BillingFixtures.scope_with_allowed_access_fixture()
@@ -91,6 +175,47 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
 
     assert html_response(rejected, 403) =~ "Connect a site and activate assistant access"
     assert get_session(rejected, :connect_handoff) == pending
+  end
+
+  test "rejected launches cannot replace the requested site", %{conn: conn} do
+    first =
+      conn
+      |> log_in_user(Accounts.user_fixture())
+      |> get("/auth/mcp/workos?external_auth_id=first")
+
+    second = first |> recycle() |> get("/auth/mcp/workos?external_auth_id=second")
+    ref = get_session(second, :connect_handoff)["ref"]
+
+    launch = fn conn, ref, site, action ->
+      post(recycle(conn), "/wordpress/connect/launch",
+        ref: ref,
+        site_url: site,
+        setup_action: action
+      )
+    end
+
+    current = launch.(second, ref, "https://studio.example:8443/Blog", "open")
+
+    assert redirected_to(current, 303) ==
+             "https://studio.example:8443/Blog/wp-admin/admin.php?page=frontman&frontman_intent=assistant"
+
+    stale = get_session(first, :connect_handoff)["ref"]
+    rejected = launch.(current, stale, "https://other.example", "open")
+    assert response(rejected, 400)
+    target = get_session(current, :wordpress_setup_target)
+    assert get_session(rejected, :wordpress_setup_target) == target
+
+    for {url, action} <- [
+          {"http://other.example", "install"},
+          {"https://user:password@other.example", "install"},
+          {"https://other.example/Blog%2fOther", "install"},
+          {"https://other.example/?ref=private", "install"},
+          {"https://other.example", "unknown"}
+        ] do
+      rejected = launch.(current, ref, url, action)
+      assert redirected_to(rejected) == redirected_to(second)
+      assert get_session(rejected, :wordpress_setup_target) == target
+    end
   end
 
   test "site selection does not buy access or name a particular assistant", %{conn: conn} do
@@ -318,6 +443,7 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
       |> LazyHTML.attribute("value")
 
     for path <- [
+          "/wordpress/connect/launch",
           "/wordpress/connect/site",
           "/wordpress/connect/checkout",
           "/wordpress/connect/portal"
@@ -371,6 +497,7 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
 
   test "hosted actions and polling require authentication", %{conn: conn} do
     for path <- [
+          "/wordpress/connect/launch",
           "/wordpress/connect/site",
           "/wordpress/connect/checkout",
           "/wordpress/connect/portal"

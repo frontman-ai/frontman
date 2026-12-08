@@ -51,6 +51,7 @@ defmodule FrontmanServerWeb.Plugs.SupportQuestionBody do
 
   def scrub_params(%{path_info: ["api", "support", "questions"]}), do: %{}
   def scrub_params(%{path_info: ["auth", "mcp", "workos" | _]}), do: %{}
+  def scrub_params(%{path_info: ["wordpress", "connect", "launch"]}), do: %{}
   def scrub_params(conn), do: Sentry.PlugContext.default_body_scrubber(conn)
 
   def scrub_url(%{path_info: ["auth", "mcp", "workos" | _]} = conn),

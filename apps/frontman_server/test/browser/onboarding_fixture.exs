@@ -82,21 +82,28 @@ try do
     if status != 0, do: raise("Interactive onboarding preview failed")
   else
     for scenario <- cases do
-      {output, status} =
-        System.cmd("node", ["test/browser/onboarding.mjs", base],
-          env: [
-            {"ONBOARDING_TEST_EMAIL", scenario.email},
-            {"ONBOARDING_TEST_PASSWORD", password},
-            {"ONBOARDING_CASE", scenario.name},
-            {"ONBOARDING_USER_ID", scenario.user_id},
-            {"ONBOARDING_WEBHOOK_SECRET", Keyword.fetch!(stripe, :webhook_secret)},
-            {"ONBOARDING_SITE_IDS", JSON.encode!(scenario.site_ids)}
-          ],
-          stderr_to_stdout: true
-        )
+      scripts =
+        if scenario.name == "new-site",
+          do: ["onboarding.mjs", "installation-checkpoint.mjs"],
+          else: ["onboarding.mjs"]
 
-      IO.write(output)
-      if status != 0, do: raise("Hosted onboarding browser scenario failed: #{scenario.name}")
+      for script <- scripts do
+        {output, status} =
+          System.cmd("node", ["test/browser/#{script}", base],
+            env: [
+              {"ONBOARDING_TEST_EMAIL", scenario.email},
+              {"ONBOARDING_TEST_PASSWORD", password},
+              {"ONBOARDING_CASE", scenario.name},
+              {"ONBOARDING_USER_ID", scenario.user_id},
+              {"ONBOARDING_WEBHOOK_SECRET", Keyword.fetch!(stripe, :webhook_secret)},
+              {"ONBOARDING_SITE_IDS", JSON.encode!(scenario.site_ids)}
+            ],
+            stderr_to_stdout: true
+          )
+
+        IO.write(output)
+        if status != 0, do: raise("Hosted onboarding browser scenario failed: #{scenario.name}")
+      end
     end
   end
 after

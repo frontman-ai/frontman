@@ -14,6 +14,37 @@ defmodule FrontmanServer.WordPress.Installation do
   @dns_label ~r/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/i
   @numeric_label ~r/\A(?:[0-9]+|0x[0-9a-f]*)\z/i
 
+  @max_launch_bytes 512
+
+  def from_input(value) when is_binary(value) and byte_size(value) <= @max_launch_bytes do
+    case parse_url(value) do
+      {:ok, origin, path, nil} ->
+        base_path =
+          path
+          |> String.replace_suffix("/", "")
+          |> String.replace(~r{/wp-admin(?:/.*)?$|/frontman$}, "")
+          |> String.replace_suffix("/index.php", "")
+
+        {:ok, origin <> base_path}
+
+      _ ->
+        :error
+    end
+  end
+
+  def from_input(_value), do: :error
+
+  @doc "Builds a dashboard destination from the canonical base returned by `from_input/1`."
+  def dashboard_url(base, "install") do
+    base <>
+      "/wp-admin/plugin-install.php" <>
+      "?tab=plugin-information&plugin=frontman-agentic-ai-editor"
+  end
+
+  def dashboard_url(base, "open") do
+    base <> "/wp-admin/admin.php?page=frontman&frontman_intent=assistant"
+  end
+
   def matches_catalog?(canonical_base, catalog_url) do
     with {:ok, origin, path, query} <- parse_url(catalog_url),
          {:ok, base_path} <- catalog_base_path(path, query) do
