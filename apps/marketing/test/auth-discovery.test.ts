@@ -43,10 +43,10 @@ test('built auth.md distinguishes public reads, account registration, and MCP OA
 test('built auth.md describes WordPress provisioning and separates the three credential boundaries', () => {
 	const body = readFileSync(resolve('dist/auth.md'), 'utf8')
 	expect(body).toContain('same Frontman account used for the AI assistant')
-	expect(body).toContain('If a provider prompt appears, click Connect AI provider to open Settings')
+	expect(body).toContain('Sign-in links the site to that account unless the administrator disabled MCP access')
+	expect(body).toContain('Connect your agent for the assistant setup guide')
 	expect(body).toContain('Settings, then General')
 	expect(body).toContain('do not need to connect an AI provider or enter a key')
-	expect(body).toContain('connect your site')
 	expect(body).toContain('POST https://api.frontman.sh/api/wordpress/connections')
 	expect(body).toContain("requires the embedded client's Frontman bearer token")
 	expect(body).toContain('WordPress Application Password named Frontman MCP')

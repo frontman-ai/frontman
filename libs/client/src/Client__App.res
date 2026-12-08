@@ -3,6 +3,8 @@ module SettingsModal = Client__SettingsModal
 @react.component
 let make = () => {
   let authRedirectUrl = Client__State.useSelector(Client__State.Selectors.getAuthRedirectUrl)
+  let authSignal = Client__State.useSelector(Client__State.Selectors.wordPressSignInSignal)
+  let signInLink = Client__State.useSelector(state => state.wordPressSignInLink)
   let runtimeConfig = Client__RuntimeConfig.read()
   let framework = runtimeConfig.framework
   React.useEffect(() => {
@@ -12,9 +14,6 @@ let make = () => {
     }
     None
   }, [])
-  let assistantSetupSelected = Client__State.useSelector(state =>
-    state.wordPressAssistantSetupSelected
-  )
   let assistantArrival = runtimeConfig.assistantSetupRequested
   let apiBaseUrl = Client__State.useSelector(Client__State.Selectors.apiBaseUrl)
   let hasActiveSession = Client__State.useSelector(Client__State.Selectors.hasActiveACPSession)
@@ -63,24 +62,20 @@ let make = () => {
   React.useEffect(() => {
     switch billingStatus {
     | Client__Billing.Loaded(status)
-      if !assistantArrival && !assistantSetupSelected &&
+      if !assistantArrival &&
       !Client__Billing.canStartTurn(status) &&
       Client__Billing.pretrialRunsRemaining(status)->Option.isNone =>
       Client__State.Actions.openSettingsModalOnBilling()
     | _ => ()
     }
     None
-  }, (billingStatus, assistantSetupSelected, assistantArrival))
+  }, (billingStatus, assistantArrival))
 
   let providerSetupRequired = Client__State.useSelector(state =>
     Client__State.Selectors.providerSetupPromptRequired(state, framework)
   )
 
   let openSettingsProviders = () => Client__State.Actions.openSettingsModalOnProviders()
-  let onConnectAssistant = switch framework {
-  | Wordpress => Some(Client__State.Actions.openWordPressAssistantSetup)
-  | Nextjs | Vite | Astro => None
-  }
 
   let showProviderSetupModal = providerSetupRequired && !settingsOpen && billingCanStartTurn
 
@@ -96,7 +91,7 @@ let make = () => {
     <div className="min-h-screen bg-background text-foreground">
       {switch authRedirectUrl {
       | Some(loginUrl) =>
-        <Client__WelcomeModal loginUrl onSignIn={() => Client__State.Actions.connection(RetryAuthentication)} />
+        <Client__WelcomeModal loginUrl onSignIn={_token => Client__State.Actions.connection(RetryAuthentication)} />
       | None => <Client__AssistantSetup />
       }}
     </div>
@@ -107,12 +102,17 @@ let make = () => {
     <Client__ProviderSetupModal
       open_={showProviderSetupModal}
       onOpenSettings=openSettingsProviders
-      onConnectAssistant=?onConnectAssistant
+      showAgentGuide={framework == Wordpress}
     />
     {switch authRedirectUrl {
     | Some(loginUrl) =>
       <Client__WelcomeModal
-        loginUrl onSignIn={() => Client__State.Actions.connection(RetryAuthentication)}
+        loginUrl
+        linkWordPressSite={framework == Wordpress}
+        onSignIn={token => switch (framework, authSignal) {
+        | (Wordpress, Some(signal)) => Client__State.Actions.wordPressSignedIn(~signal, ~token)
+        | _ => Client__State.Actions.connection(RetryAuthentication)
+        }}
       />
     | None => React.null
     }}
@@ -125,6 +125,15 @@ let make = () => {
       onSettingsClick={() => Client__State.Actions.openSettingsModal()}
     />
     <Client__WordPressLoginBanner />
+    {switch signInLink {
+    | SignInLinkFailed(message) => <p role="alert" className="px-4 py-2 text-sm text-amber-300">
+        {React.string(`WordPress site link: ${message} `)}
+        <button className="underline" onClick={_ => Client__State.Actions.openSettingsModal()}>
+          {React.string("Review connection in Settings")}
+        </button>
+      </p>
+    | _ => React.null
+    }}
     <div className="flex flex-1 min-h-0 w-full">
       {switch isResizing {
       | true => <div className="fixed inset-0 z-50 cursor-col-resize" />

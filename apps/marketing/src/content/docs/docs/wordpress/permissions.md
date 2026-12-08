@@ -21,7 +21,8 @@ The [authentication reference](/auth.md#credential-boundaries-and-ai-provider-ac
 ## WordPress permissions
 
 The connection requires HTTPS, enabled MCP access, and an administrator account with Application Passwords available. First activation on an individual site enables the MCP endpoints, but does not link the site to a Frontman account or create a credential.
-The plugin creates an Application Password named **Frontman MCP** after the administrator requests the connection.
+When an administrator signs in to Frontman from WordPress, the plugin links the site and creates an Application Password named **Frontman MCP**.
+If the administrator disabled MCP access, sign-in leaves it off.
 
 This password has the WordPress user's broader REST permissions. It is not a tool-specific or read-only credential.
 Frontman's MCP routes also require administrator permissions and enabled MCP access.

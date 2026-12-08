@@ -135,8 +135,8 @@ class Frontman_Router {
 					$this->handle_tool_call( $body );
 					exit;
 
-				case $method === 'POST' && $sub_path === 'mcp/connect':
-					$this->handle_mcp_connect();
+				case $method === 'POST' && in_array( $sub_path, [ 'mcp/connect', 'mcp/connect-if-enabled' ], true ):
+					$this->handle_mcp_connect( 'mcp/connect' === $sub_path );
 					exit;
 
 				case $method === 'POST' && in_array( $sub_path, [ 'mcp/enable', 'mcp/disable' ], true ):
@@ -370,10 +370,13 @@ class Frontman_Router {
 	}
 
 	/**
-	 * Create a credential only for an authorized browser approval request.
+	 * Editor sign-in respects the site's MCP preference; only a manual grant may enable it.
 	 */
-	private function handle_mcp_connect(): void {
+	private function handle_mcp_connect( bool $enable_mcp ): void {
 		header( 'Cache-Control: no-store, private' );
+		if ( ! $enable_mcp && ! Frontman_Sentry::sanitize_enabled( get_option( 'frontman_mcp_enabled', false ) ) ) {
+			wp_send_json( [ 'code' => 'frontman_mcp_disabled', 'error' => 'MCP access is turned off for this site.', 'credential_created' => false ], 409 );
+		}
 		$user = wp_get_current_user();
 		$site_url = get_option( 'siteurl' );
 		$parts = is_string( $site_url ) ? wp_parse_url( $site_url ) : false;
@@ -392,9 +395,11 @@ class Frontman_Router {
 		if ( is_wp_error( $password ) ) {
 			wp_send_json( [ 'code' => 'frontman_password_creation_failed', 'error' => 'Could not create an Application Password. Try again or ask your site administrator.' ], 500 );
 		}
-		update_option( 'frontman_mcp_enabled', true );
-		if ( ! Frontman_Sentry::sanitize_enabled( get_option( 'frontman_mcp_enabled', false ) ) ) {
-			wp_send_json( [ 'code' => 'frontman_mcp_enable_failed', 'error' => 'Could not enable MCP access. Check the Frontman settings in WordPress.', 'credential_created' => true ], 500 );
+		if ( $enable_mcp ) {
+			update_option( 'frontman_mcp_enabled', true );
+			if ( ! Frontman_Sentry::sanitize_enabled( get_option( 'frontman_mcp_enabled', false ) ) ) {
+				wp_send_json( [ 'code' => 'frontman_mcp_enable_failed', 'error' => 'Could not enable MCP access. Check the Frontman settings in WordPress.', 'credential_created' => true ], 500 );
+			}
 		}
 		wp_send_json( [ 'catalog_url' => get_rest_url( null, 'frontman/v1/tools' ), 'call_url' => get_rest_url( null, 'frontman/v1/tools/call' ), 'username' => $user->user_login, 'password' => $password[0] ] );
 	}

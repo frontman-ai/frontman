@@ -91,7 +91,7 @@ let validateMessage = (
 
 let start = (
   ~loginUrl: string,
-  ~onSuccess: unit => unit,
+  ~onSuccess: string => unit,
   ~onError: authorizeError => unit,
 ): authorization => {
   let state = generateState()
@@ -120,7 +120,7 @@ let start = (
         | Ok(token) =>
           Client__EmbeddedAuth.saveToken(token)
           cleanupAuthorization.contents()
-          onSuccess()
+          onSuccess(token)
         | Error(InvalidOrigin | InvalidSource) => ()
         | Error(InvalidMessage | InvalidState | InvalidType | InvalidVersion) => ()
         }

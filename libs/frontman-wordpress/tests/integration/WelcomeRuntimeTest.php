@@ -44,11 +44,12 @@ try {
 	frontman_runtime_assert( ! is_wp_error( activate_plugin( $welcome_plugin ) ), 'Welcome activation failed.' );
 	frontman_runtime_same( true, $mcp_enabled(), 'First site activation enables authenticated MCP.' );
 	frontman_runtime_same( 403, frontman_runtime_http( 'GET', '/?rest_route=/frontman/v1/tools' )['status'], 'Activation does not grant anonymous catalog access.' );
+	wp_cache_delete( $welcome_admin->ID, 'user_meta' );
 	frontman_runtime_assert( $passwords === WP_Application_Passwords::get_user_application_passwords( $welcome_admin->ID ), 'Activation creates no Application Password for the administrator.' );
 	foreach ( [ '' => '/index.php/frontman', '/index.php/%postname%/' => '/index.php/frontman', '/%postname%/' => '/frontman' ] as $structure => $path ) {
 		update_option( 'permalink_structure', $structure );
 		$notice = $welcome_page( $admin_cookie );
-		foreach ( [ 'Frontman is active. Start here.', 'Sign in to Frontman to connect an AI assistant such as ChatGPT.', 'No additional AI provider key is needed for ChatGPT.', 'To use the Frontman editor, connect a supported AI provider; separate provider charges may apply.', 'backup', 'live site', esc_url( home_url( $path ) ) ] as $text ) {
+		foreach ( [ 'Frontman is active. Start here.', 'Choose Open Frontman and sign in to link this site.', 'use the same account', 'Your assistant supplies the model.', 'backup', 'live site', esc_url( home_url( $path ) ) ] as $text ) {
 			frontman_runtime_assert( false !== strpos( $notice, $text ), 'Activation notice missing: ' . $text );
 		}
 		frontman_runtime_assert( 1 === preg_match( '~<form method="post" action="' . preg_quote( esc_url( admin_url( 'admin-post.php' ) ), '~' ) . '">\\s*<input type="hidden" name="action" value="frontman_dismiss_welcome">\\s*<input type="hidden" id="_wpnonce" name="_wpnonce" value="([^"]+)"~', $notice, $nonce_match ), 'Welcome form must submit its action and nonce to admin-post.' );
@@ -94,6 +95,16 @@ try {
 	wp_cache_delete( $welcome_admin->ID, 'user_meta' );
 	frontman_runtime_assert( false === strpos( $welcome_page( $admin_cookie ), 'Frontman is active. Start here.' ), 'Dismissal persists across requests.' );
 	update_option( 'frontman_mcp_enabled', false );
+	$editor = frontman_runtime_http( 'GET', '/index.php/frontman', $admin_cookie, null, null, '', '', AUTH_COOKIE );
+	frontman_runtime_assert( 1 === preg_match( '/data-wp-nonce="([^"]+)"/', $editor['body'], $match ), 'The editor includes the administrator session nonce.' );
+	$attempt = frontman_runtime_http( 'POST', '/index.php/frontman/mcp/connect-if-enabled', $admin_cookie, $match[1], '{}', '', '', AUTH_COOKIE );
+	frontman_runtime_same( 409, $attempt['status'], 'Editor sign-in respects an administrator who disabled MCP.' );
+	$error = json_decode( $attempt['body'], true, 512, JSON_THROW_ON_ERROR );
+	frontman_runtime_same( 'frontman_mcp_disabled', $error['code'], 'The editor can distinguish an opt-out from a failed grant.' );
+	frontman_runtime_same( false, $error['credential_created'], 'An opt-out reports that no password was created.' );
+	wp_cache_delete( $welcome_admin->ID, 'user_meta' );
+	frontman_runtime_assert( $passwords === WP_Application_Passwords::get_user_application_passwords( $welcome_admin->ID ), 'Editor navigation and opted-out sign-in create no Application Password.' );
+	frontman_runtime_same( false, $mcp_enabled(), 'Automatic linking must not restore MCP access.' );
 	deactivate_plugins( $welcome_plugin );
 	frontman_runtime_assert( ! is_wp_error( activate_plugin( $welcome_plugin ) ), 'Reactivation failed.' );
 	frontman_runtime_same( false, $mcp_enabled(), 'Reactivation preserves explicit MCP opt-out.' );

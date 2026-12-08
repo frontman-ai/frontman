@@ -4,7 +4,7 @@ description: Connect an AI assistant to WordPress with Frontman MCP. Authorize y
 ---
 
 Frontman connects an external AI assistant to your existing WordPress site through a hosted MCP server.
-This guide covers site setup and a first read-only request. It does not require the embedded Frontman editor.
+This guide covers site setup and a first read-only request. You do not need to configure an editing model or enter a provider key.
 
 For the embedded-editor path instead, use [Choose Your WordPress Editing Interface](/docs/wordpress/choose-interface/).
 
@@ -27,13 +27,17 @@ Use staging and backups before edits. Read [WordPress MCP permissions and revoca
 
 ## 1. Connect your WordPress site
 
-1. As a WordPress administrator, open **Frontman** and sign in with the Frontman account you use for your assistant.
-2. Choose **Connect your agent** or open **Settings → General**. Select **Connect this site**.
-3. Check that your site appears on the [connection setup page](https://api.frontman.sh/wordpress/connect).
+As a WordPress administrator, open **Frontman** and sign in with the Frontman account you use for your assistant.
+Sign-in links the site to that account. If you [disabled MCP access](/docs/wordpress/permissions/#disable-mcp-access), sign-in leaves it off and does not link the site.
 
-**Different button?** **Enable MCP and connect** links an unconnected site; **Enable MCP** restores MCP access for a saved connection.
+Check that your site appears on the [connection setup page](https://api.frontman.sh/wordpress/connect).
+If the editor shows **Connect your agent**, that link opens the assistant instructions below.
 
-If a provider prompt blocks setup, choose **Connect AI provider**, then **General**. No key is required.
+**Starting from an assistant?** Keep the Frontman setup tab open. Install or open Frontman in the WordPress tab and use the same Frontman account. If prompted, review the permissions and choose **Connect this site**. Return to the original tab to finish setup.
+
+**Manual setup:** If your site is missing, choose **Connect AI assistant** on the WordPress Plugins page, or open **Settings → General** in Frontman and select **Connect this site**.
+If the chooser is open, use **Edit in Frontman** to reach Settings. In older versions, choose **Connect AI provider**. No key is required.
+If you want to restore disabled access, choose **Enable MCP and connect** for an unlinked site or **Enable MCP** for a saved connection.
 
 ## 2. Connect your assistant
 
