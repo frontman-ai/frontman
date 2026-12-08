@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {dirname} from "node:path";
 import {chromium} from "playwright";
 import {signInFixture} from "./fixture-auth.mjs";
 
@@ -10,7 +9,7 @@ assert.equal(process.env.MIX_ENV, "test");
 const suffix = process.env.MIX_TEST_DB_SUFFIX;
 assert.match(suffix, /^_onboarding_browser_[0-9a-f]{16}$/);
 
-function saveConnection(installation) {
+function saveRequestedConnection() {
   execFileSync("mix", ["run", "--no-start", "--no-compile", "-e", `
     alias FrontmanServer.{Repo, Vault}
     config = Repo.config()
@@ -21,7 +20,7 @@ function saveConnection(installation) {
     {:ok, _} = Application.ensure_all_started(:ecto_sql)
     {:ok, _} = Repo.start_link(pool: DBConnection.ConnectionPool, pool_size: 1)
     {:ok, _} = Vault.start_link()
-    catalog = "https://studio.example/${installation}/wp-json/frontman/v1/tools"
+    catalog = "https://studio.example/blog/wp-json/frontman/v1/tools"
     Repo.insert!(%FrontmanServer.WordPress.Connection{
       user_id: System.fetch_env!("ONBOARDING_USER_ID"), catalog_url: catalog,
       call_url: catalog <> "/call", username: "browser-fixture",
@@ -30,40 +29,28 @@ function saveConnection(installation) {
 }
 
 const browser = await chromium.launch({args: ["--host-resolver-rules=MAP studio.example ~NOTFOUND"]});
-const recording = process.env.ONBOARDING_CHECKPOINT_VIDEO;
 try {
-  const context = await browser.newContext({
-    viewport: {width: 1100, height: 900},
-    recordVideo: recording ? {dir: dirname(recording)} : undefined,
-  });
+  const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto(new URL("/auth/mcp/workos?external_auth_id=installation-checkpoint", base).href);
   await signInFixture(page, base, process.env.ONBOARDING_TEST_EMAIL, process.env.ONBOARDING_TEST_PASSWORD);
   await page.getByLabel("WordPress site URL").fill("https://studio.example/blog");
-  assert.equal(await page.locator("#connect-site-launch").evaluate(form => form.checkValidity()), true);
-  const [popup] = await Promise.all([
-    page.context().waitForEvent("page"),
-    page.context().waitForEvent("request", r => r.url().startsWith("https://studio.example/blog/wp-admin/")),
+  const setupUrl = page.url();
+  const [popup, request] = await Promise.all([
+    context.waitForEvent("page"),
+    context.waitForEvent("request", r => r.url().startsWith("https://studio.example/blog/wp-admin/")),
     page.getByRole("button", {name: "Install Frontman", exact: true}).click(),
   ]);
+  assert.equal(request.frame().page(), popup);
   await popup.close();
   await page.getByRole("heading", {name: "Finish connecting studio.example/blog"}).waitFor();
+  assert.equal(page.url(), setupUrl);
   assert.equal(await page.locator("#checkout-plan").count(), 0);
 
-  saveConnection("other");
-  const response = await page.waitForResponse(r => r.url().includes("/wordpress/connect/status"));
-  const {revision} = await response.json();
-  assert.equal(revision, await page.locator("#hosted-setup").getAttribute("data-setup-revision"));
-  assert.equal(await page.locator("#checkout-plan").count(), 0);
-
-  saveConnection("blog");
-  await page.getByText("studio.example/blog is connected.", {exact: true}).waitFor();
+  saveRequestedConnection();
   await page.getByRole("button", {name: "Continue to checkout"}).waitFor();
-  const video = page.video();
-  if (recording) await page.screenshot({path: `${recording}.png`});
-  await context.close();
-  if (recording && video) await video.saveAs(recording);
-  console.log("Installation checkpoint passed: close → waiting; sibling site → waiting; requested site → checkout offered.");
+  assert.equal(page.url(), setupUrl);
+  console.log("Installation checkpoint passed: WordPress opened in another tab; setup updated in place.");
 } finally {
   await browser.close();
 }

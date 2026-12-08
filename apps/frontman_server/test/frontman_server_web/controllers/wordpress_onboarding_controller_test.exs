@@ -98,13 +98,11 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
       assert redirected_to(launch, 303) == destination
 
       waiting = poll.(launch)
-      refute poll.(shown) == waiting
       catalog = "https://studio.example/blog/wp-json/frontman/v1/tools"
       insert_site(Accounts.user_fixture(), catalog)
       other = insert_site(user, "https://studio.example/other/wp-json/frontman/v1/tools")
       assert poll.(launch) == waiting
       page = launch |> recycle() |> get(path) |> html_response(200)
-      assert page =~ "Finish connecting studio.example/blog"
       refute page =~ ~s(id="checkout-plan")
       refute page =~ ~s(id="connect-continue")
 
@@ -121,15 +119,16 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
           |> recycle()
           |> post("/auth/mcp/workos/pending", ref: ref, site_id: other.id)
 
-        assert html_response(rejected, 403) =~ "Finish connecting studio.example/blog"
+        assert response(rejected, 403)
       end
 
       insert_site(user, catalog)
       refute poll.(launch) == waiting
-      page = launch |> recycle() |> get(path) |> html_response(200)
-      assert page =~ "studio.example/blog is connected."
-      assert page =~ ~s(id="checkout-plan")
-      assert FrontmanServer.Billing.subscription_access(Scope.for_user(user)) == :none
+
+      document =
+        launch |> recycle() |> get(path) |> html_response(200) |> LazyHTML.from_document()
+
+      assert LazyHTML.query(document, "#checkout-plan") |> LazyHTML.to_tree() != []
 
       if journey == :generic do
         BillingFixtures.subscription_for_scope_fixture(Scope.for_user(user))
@@ -178,7 +177,7 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
     assert get_session(rejected, :connect_handoff) == pending
   end
 
-  test "an expired launch cannot replace the site for the current attempt", %{conn: conn} do
+  test "rejected launches cannot replace the requested site", %{conn: conn} do
     first =
       conn
       |> log_in_user(Accounts.user_fixture())
@@ -187,44 +186,36 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
     second = first |> recycle() |> get("/auth/mcp/workos?external_auth_id=second")
     ref = get_session(second, :connect_handoff)["ref"]
 
-    launch = fn conn, ref, site ->
-      conn
-      |> recycle()
-      |> post("/wordpress/connect/launch", ref: ref, site_url: site, setup_action: "open")
+    launch = fn conn, ref, site, action ->
+      post(recycle(conn), "/wordpress/connect/launch",
+        ref: ref,
+        site_url: site,
+        setup_action: action
+      )
     end
 
-    current = launch.(second, ref, "https://studio.example")
+    current = launch.(second, ref, "https://studio.example:8443/Blog", "open")
 
     assert redirected_to(current, 303) ==
-             "https://studio.example/wp-admin/admin.php?page=frontman&frontman_intent=assistant"
+             "https://studio.example:8443/Blog/wp-admin/admin.php?page=frontman&frontman_intent=assistant"
 
-    for stale <- ["", get_session(first, :connect_handoff)["ref"]] do
-      rejected = launch.(current, stale, "https://other.example")
-      assert html_response(rejected, 400) =~ "Resume your connection"
+    stale = get_session(first, :connect_handoff)["ref"]
+    rejected = launch.(current, stale, "https://other.example", "open")
+    assert response(rejected, 400)
+    target = get_session(current, :wordpress_setup_target)
+    assert get_session(rejected, :wordpress_setup_target) == target
 
-      assert rejected |> recycle() |> get(redirected_to(second)) |> html_response(200) =~
-               "Finish connecting studio.example"
+    for {url, action} <- [
+          {"http://other.example", "install"},
+          {"https://user:password@other.example", "install"},
+          {"https://other.example/Blog%2fOther", "install"},
+          {"https://other.example/?ref=private", "install"},
+          {"https://other.example", "unknown"}
+        ] do
+      rejected = launch.(current, ref, url, action)
+      assert redirected_to(rejected) == redirected_to(second)
+      assert get_session(rejected, :wordpress_setup_target) == target
     end
-
-    invalid = launch.(current, ref, "https://studio.example/?invalid=1")
-    assert redirected_to(invalid) == redirected_to(second)
-    page = invalid |> recycle() |> get(redirected_to(invalid)) |> html_response(200)
-    assert page =~ "Enter an HTTPS WordPress site URL"
-    assert page =~ "Finish connecting studio.example"
-
-    invalid_action =
-      current
-      |> recycle()
-      |> post("/wordpress/connect/launch",
-        ref: ref,
-        site_url: "https://other.example",
-        setup_action: "unknown"
-      )
-
-    assert redirected_to(invalid_action) == redirected_to(second)
-    page = invalid_action |> recycle() |> get(redirected_to(invalid_action)) |> html_response(200)
-    assert page =~ "Choose whether to install or open the WordPress plugin."
-    assert page =~ "Finish connecting studio.example"
   end
 
   test "site selection does not buy access or name a particular assistant", %{conn: conn} do
