@@ -122,31 +122,6 @@ window.addEventListener("pageshow", () => {
   document.querySelectorAll("form[data-once-submit] button").forEach(button => { button.disabled = false })
 })
 
-document.querySelector("form[data-site-launch]")?.addEventListener("submit", event => {
-  event.preventDefault()
-  const form = event.currentTarget
-  const error = form.querySelector("[data-site-launch-error]")
-  try {
-    const site = new URL(new FormData(form).get("site_url"))
-    if (site.protocol !== "https:" || !site.hostname || site.username ||
-        site.password || site.search || site.hash) throw new Error("Invalid site URL")
-    const basePath = site.pathname.replace(/\/(?:wp-admin(?:\/.*)?|frontman)\/?$/, "").replace(/\/$/, "").replace(/\/index\.php$/, "")
-    if (event.submitter?.value === "open") {
-      site.pathname = basePath + "/wp-admin/admin.php"
-      site.searchParams.set("page", "frontman")
-      site.searchParams.set("frontman_intent", "assistant")
-    } else {
-      site.pathname = basePath + "/wp-admin/plugin-install.php"
-      site.searchParams.set("tab", "plugin-information")
-      site.searchParams.set("plugin", "frontman-agentic-ai-editor")
-    }
-    error.hidden = true
-    window.open(site.href, "_blank", "noopener,noreferrer")
-  } catch {
-    error.hidden = false
-  }
-})
-
 if (process.env.NODE_ENV === "development") {
   window.addEventListener("phx:live_reload:attached", ({detail: reloader}) => {
     reloader.enableServerLogs()

@@ -20,6 +20,7 @@ defmodule FrontmanServer do
     {Organizations, []},
     {Providers, []},
     WordPress,
+    WordPress.Installation,
     WordPress.Onboarding,
     {Skills, []},
     {Support, []},
