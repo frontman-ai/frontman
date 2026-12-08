@@ -1,12 +1,14 @@
 defmodule FrontmanServerWeb.WordPressConnectionController do
   use FrontmanServerWeb, :controller
 
+  alias FrontmanServer.WordPress
+
   def status(conn, %{"catalog_url" => catalog_url})
       when is_binary(catalog_url) and catalog_url != "" do
     conn
     |> put_resp_header("cache-control", "no-store")
     |> json(%{
-      connected: FrontmanServer.WordPress.connected?(conn.assigns.current_scope, catalog_url)
+      connected: WordPress.catalog_connected?(conn.assigns.current_scope, catalog_url)
     })
   end
 
@@ -20,7 +22,7 @@ defmodule FrontmanServerWeb.WordPressConnectionController do
   def create(conn, params) do
     conn = put_resp_header(conn, "cache-control", "no-store")
 
-    case FrontmanServer.WordPress.connect(conn.assigns.current_scope, params) do
+    case WordPress.connect(conn.assigns.current_scope, params) do
       {:ok, id} ->
         json(conn, %{id: id})
 

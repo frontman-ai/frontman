@@ -112,7 +112,7 @@ Output quality is functional but generic. You won't ship these designs without s
 
 ### Mowgli
 
-Choose <a href="https://mowgli.ai/features/prototyping" rel="nofollow">Mowgli</a> when the design question spans several screens. Take a checkout redesign: can someone who hits a payment error get back to the payment step? Import your checkout frames from Figma, or generate the screens in Mowgli. Connect them in a prototype and share a link so a tester can try that path.
+Choose [Mowgli](https://mowgli.ai/features/prototyping) when the design question spans several screens. Take a checkout redesign: can someone who hits a payment error get back to the payment step? Import your checkout frames from Figma, or generate the screens in Mowgli. Connect them in a prototype and share a link so a tester can try that path.
 
 That tests whether people can navigate the recovery flow, not whether your payment integration handles a declined card. Use staging for the latter. As of December 4, 2026, Mowgli lists wireframes on Free and interactive prototypes on Starter.
 
