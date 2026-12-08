@@ -7,7 +7,7 @@
 defmodule FrontmanServer.WordPress.Installation do
   @moduledoc "Identifies a WordPress installation by its HTTPS origin and installation path."
 
-  alias FrontmanServer.WordPress.Origin
+  alias FrontmanServer.WordPress.Connection
 
   @tools_route "/frontman/v1/tools"
   @max_url_bytes 2048
@@ -47,7 +47,7 @@ defmodule FrontmanServer.WordPress.Installation do
   defp parse_url(value) when is_binary(value) and byte_size(value) in 1..@max_url_bytes do
     with true <- String.valid?(value),
          %{path: path} = uri <- :uri_string.parse(value),
-         {:ok, {host, port}} when port in 1..65_535 <- Origin.key(uri),
+         {:ok, {host, port}} when port in 1..65_535 <- Connection.origin(uri),
          {:ok, host} <- canonical_host(host),
          true <- safe_path?(path) do
       origin = URI.to_string(%URI{scheme: "https", host: host, port: port})
@@ -86,11 +86,7 @@ defmodule FrontmanServer.WordPress.Installation do
   defp safe_segment?(segment) do
     decoded = URI.decode(segment)
 
-    with true <- String.valid?(decoded),
-         false <- decoded in ["", ".", ".."] do
+    String.valid?(decoded) and decoded not in ["", ".", ".."] and
       not Regex.match?(~r{[%/\\?#\x00-\x1f\x7f]}, decoded)
-    else
-      _ -> false
-    end
   end
 end
