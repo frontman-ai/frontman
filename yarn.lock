@@ -194,22 +194,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@astrojs/internal-helpers@npm:0.13.0":
-  version: 0.13.0
-  resolution: "@astrojs/internal-helpers@npm:0.13.0"
-  dependencies:
-    "@types/hast": "npm:^3.0.5"
-    "@types/mdast": "npm:^4.0.4"
-    picomatch: "npm:^4.0.7"
-    retext-smartypants: "npm:^6.2.0"
-    shiki: "npm:^4.5.0"
-    smol-toml: "npm:^1.9.1"
-    unified: "npm:^11.0.5"
-    yaml: "npm:^2.9.1"
-  checksum: 10c0/c0c930ef9b48d8d16da63b83da0e9c3c2b47b5c1821aa8067fde7eba4cfd55423743dbeb3f8455d9e1708389ed85047a01a5de334e6ecc7f75f8382deaddd9c8
-  languageName: node
-  linkType: hard
-
 "@astrojs/internal-helpers@npm:0.13.1":
   version: 0.13.1
   resolution: "@astrojs/internal-helpers@npm:0.13.1"
@@ -303,19 +287,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@astrojs/preact@npm:6.1.1":
-  version: 6.1.1
-  resolution: "@astrojs/preact@npm:6.1.1"
+"@astrojs/preact@npm:6.1.2":
+  version: 6.1.2
+  resolution: "@astrojs/preact@npm:6.1.2"
   dependencies:
-    "@astrojs/internal-helpers": "npm:0.13.0"
+    "@astrojs/internal-helpers": "npm:0.13.1"
     "@preact/preset-vite": "npm:^2.10.6"
-    "@preact/signals": "npm:^2.11.3"
-    devalue: "npm:^6.0.2"
-    preact-render-to-string: "npm:^6.8.0"
-    vite: "npm:^8.3.4"
+    "@preact/signals": "npm:^2.11.4"
+    devalue: "npm:^6.0.3"
+    preact-render-to-string: "npm:^6.8.2"
+    vite: "npm:^8.3.5"
   peerDependencies:
     preact: ^10.6.5 || ^11.0.0
-  checksum: 10c0/6979639c1abfa40fb3176ea677a5d5cc1f104af9b05acbb40132a0363c5288797b0ba6be4d51f80325bc7bfa333e10a1e96ccbb9aeb2457954b93a0b4a4002ed
+  checksum: 10c0/0a66ab6d14f11d2062abcddaf156efaa49b4dd12b6cd4787e0d8727f7819f9635b4680b4b4e419be9e451233248f54a068ade29292c8377a1ce3b4adb99fe011
   languageName: node
   linkType: hard
 
@@ -4443,7 +4427,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@preact/signals@npm:^2.11.3":
+"@preact/signals@npm:^2.11.4":
   version: 2.11.4
   resolution: "@preact/signals@npm:2.11.4"
   dependencies:
@@ -8439,7 +8423,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"devalue@npm:^6.0.2, devalue@npm:^6.0.3":
+"devalue@npm:^6.0.3":
   version: 6.0.3
   resolution: "devalue@npm:6.0.3"
   checksum: 10c0/c553d95469ea5d28211456991dc308bd09947ea47b39583e47d16073621f2ea5d09c1390eb8cfcf1757097ba83327d7dae652b6804e0625693430677c193f03f
@@ -11046,7 +11030,7 @@ __metadata:
   resolution: "marketing@workspace:apps/marketing"
   dependencies:
     "@astrojs/check": "npm:^0.9.12"
-    "@astrojs/preact": "npm:6.1.1"
+    "@astrojs/preact": "npm:6.1.2"
     "@astrojs/rss": "npm:4.0.19"
     "@astrojs/sitemap": "npm:^3.7.4"
     "@astrojs/starlight": "npm:0.42.7"
@@ -12724,7 +12708,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"preact-render-to-string@npm:^6.8.0":
+"preact-render-to-string@npm:^6.8.2":
   version: 6.8.3
   resolution: "preact-render-to-string@npm:6.8.3"
   peerDependencies:
@@ -15645,7 +15629,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"vite@npm:^8.1.6, vite@npm:^8.3.4, vite@npm:^8.3.5":
+"vite@npm:^8.1.6, vite@npm:^8.3.5":
   version: 8.3.8
   resolution: "vite@npm:8.3.8"
   dependencies:
