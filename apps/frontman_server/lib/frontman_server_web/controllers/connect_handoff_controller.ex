@@ -4,7 +4,6 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
   alias FrontmanServer.Billing
   alias FrontmanServer.Observability.MCPHandoff
   alias FrontmanServer.WordPress
-  alias FrontmanServer.WordPress.Installation
   alias FrontmanServerWeb.{ConnectHandoff, UserAuth}
 
   def create(conn, %{"external_auth_id" => id})
@@ -65,25 +64,19 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     ref = params["ref"]
 
     with true <- valid_journey?(conn, ref),
-         {:ok, action} <- launch_action(params["setup_action"]),
-         {:ok, site} <- Installation.from_input(params["site_url"]) do
+         {:ok, site, destination} <-
+           WordPress.dashboard_destination(params["site_url"], params["setup_action"]) do
       conn
       |> ConnectHandoff.put_intended_site(ref, site)
       |> put_status(:see_other)
-      |> redirect(external: Installation.dashboard_url(site, action))
+      |> redirect(external: destination)
     else
       false ->
         expired(conn)
 
-      {:error, message} ->
-        conn |> put_flash(:error, message) |> redirect(to: journey_path(ref))
-
-      :error ->
+      {:error, reason} ->
         conn
-        |> put_flash(
-          :error,
-          "Enter an HTTPS WordPress site URL without a username, password, query, or fragment."
-        )
+        |> put_flash(:error, launch_error(reason))
         |> redirect(to: journey_path(ref))
     end
   end
@@ -324,8 +317,11 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     |> Base.url_encode64(padding: false)
   end
 
-  defp launch_action(action) when action in ["install", "open"], do: {:ok, action}
-  defp launch_action(_), do: {:error, "Choose whether to install or open the WordPress plugin."}
+  defp launch_error(:invalid_action),
+    do: "Choose whether to install or open the WordPress plugin."
+
+  defp launch_error(:invalid_site),
+    do: "Enter an HTTPS WordPress site URL without a username, password, query, or fragment."
 
   defp valid_journey?(conn, ref) when ref in [nil, ""], do: ConnectHandoff.pending(conn) == :error
   defp valid_journey?(conn, ref), do: match?({:ok, _}, pending(conn, ref))
