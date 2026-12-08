@@ -91,9 +91,8 @@ try {
 
   const waitingRevision = await page.locator("#hosted-setup").getAttribute("data-setup-revision");
   saveConnection("other");
-  const response = await page.waitForResponse(r => r.url().includes("/wordpress/connect/status"));
-  const {revision} = await response.json();
-  assert.equal(revision, waitingRevision);
+  await page.locator(`#hosted-setup:not([data-setup-revision="${waitingRevision}"])`).waitFor();
+  await page.getByRole("heading", {name: "Finish connecting studio.example/blog"}).waitFor();
   assert.equal(await page.locator("#checkout-plan").count(), 0);
 
   saveConnection("blog");

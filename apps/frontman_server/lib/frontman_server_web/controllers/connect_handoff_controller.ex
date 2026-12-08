@@ -4,6 +4,7 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
   alias FrontmanServer.Billing
   alias FrontmanServer.Observability.MCPHandoff
   alias FrontmanServer.WordPress
+  alias FrontmanServer.WordPress.Installation
   alias FrontmanServerWeb.{ConnectHandoff, SetupCheckpoint, UserAuth}
 
   def create(conn, %{"external_auth_id" => id})
@@ -67,13 +68,13 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     ref = params["ref"]
 
     with true <- valid_journey?(conn, ref),
-         {:ok, site, destination} <-
-           WordPress.setup_launch(params["site_url"], params["setup_action"]),
+         {:ok, action} <- launch_action(params["setup_action"]),
+         {:ok, site} <- Installation.from_input(params["site_url"]),
          {:ok, plan} <-
            select_launch_plan(launch_offer(conn, ref), conn.body_params["interval"]) do
       conn
       |> ConnectHandoff.revoke_site_approval()
-      |> launch_wordpress(ref, site, params["setup_action"], destination, plan)
+      |> launch_wordpress(ref, site, action, Installation.dashboard_url(site, action), plan)
     else
       false ->
         expired(conn)
@@ -139,8 +140,9 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     with {:ok, %{"ref" => ref, "launch" => launch} = pending} <-
            ConnectHandoff.pending(conn),
          true <- ConnectHandoff.launching_tab?(conn, launch),
-         {:ok, next} <- WordPress.consume_setup_return(scope, launch.marker, launch.installation) do
-      conn |> ConnectHandoff.finish_return(pending) |> continue_approved(ref, next)
+         {:ok, choice} <-
+           WordPress.consume_setup_return(scope, launch.marker, launch.installation) do
+      conn |> ConnectHandoff.finish_return(pending) |> continue_approved(ref, choice)
     else
       _ -> redirect(conn, to: ~p"/wordpress/connect")
     end
@@ -344,6 +346,9 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     |> render(:launch, marker: marker, destination: destination, page_title: "Open WordPress")
   end
 
+  defp launch_action(action) when action in ["install", "open"], do: {:ok, action}
+  defp launch_action(_), do: {:error, "Choose whether to install or open the WordPress plugin."}
+
   defp valid_journey?(conn, ref) when ref in [nil, ""], do: ConnectHandoff.pending(conn) == :error
   defp valid_journey?(conn, ref), do: match?({:ok, _}, pending(conn, ref))
   defp journey_path(ref) when ref in [nil, ""], do: ~p"/wordpress/connect"
@@ -358,12 +363,13 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
 
   defp checkpoint_path(ref, _status, _checkout), do: journey_path(ref)
 
-  defp continue_approved(conn, ref, :assistant), do: redirect(conn, to: journey_path(ref))
+  defp continue_approved(conn, ref, "assistant"), do: redirect(conn, to: journey_path(ref))
 
-  defp continue_approved(conn, ref, {:checkout, interval}) do
+  defp continue_approved(conn, ref, choice) do
     scope = conn.assigns.current_scope
 
-    with :none <- Billing.subscription_access(scope),
+    with {:ok, interval} <- checkout_interval(choice),
+         :none <- Billing.subscription_access(scope),
          {:ok, offers} <- Billing.checkout_offers(scope, :none),
          true <- Enum.any?(offers, &(&1.interval == interval)) do
       open_checkout(conn, ref, interval)

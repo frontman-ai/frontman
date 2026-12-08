@@ -119,8 +119,10 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
       refute poll.(shown) == waiting
       catalog = "https://studio.example/blog/wp-json/frontman/v1/tools"
       insert_site(Accounts.user_fixture(), catalog)
-      other = insert_site(user, "https://studio.example/other/wp-json/frontman/v1/tools")
       assert poll.(launch) == waiting
+      other = insert_site(user, "https://studio.example/other/wp-json/frontman/v1/tools")
+      unmatched = poll.(launch)
+      refute unmatched == waiting
       page = launch |> recycle() |> get(path) |> html_response(200)
       assert page =~ "Finish connecting studio.example/blog"
       refute page =~ ~s(id="checkout-plan")
@@ -143,7 +145,7 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
       end
 
       insert_site(user, catalog)
-      refute poll.(launch) == waiting
+      refute poll.(launch) == unmatched
       page = launch |> recycle() |> get(path) |> html_response(200)
       assert page =~ "studio.example/blog is connected."
       assert page =~ ~s(id="checkout-plan")
@@ -238,6 +240,20 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
     assert redirected_to(invalid) == redirected_to(second)
     page = invalid |> recycle() |> get(redirected_to(invalid)) |> html_response(200)
     assert page =~ "Enter an HTTPS WordPress site URL"
+    assert page =~ "Finish connecting studio.example"
+
+    invalid_action =
+      current
+      |> recycle()
+      |> post("/wordpress/connect/launch",
+        ref: ref,
+        site_url: "https://other.example",
+        setup_action: "unknown"
+      )
+
+    assert redirected_to(invalid_action) == redirected_to(second)
+    page = invalid_action |> recycle() |> get(redirected_to(invalid_action)) |> html_response(200)
+    assert page =~ "Choose whether to install or open the WordPress plugin."
     assert page =~ "Finish connecting studio.example"
   end
 

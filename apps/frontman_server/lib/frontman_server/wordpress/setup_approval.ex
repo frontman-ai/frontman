@@ -22,13 +22,7 @@ defmodule FrontmanServer.WordPress.SetupApproval do
   end
 
   @invalid {:error, :invalid_approval}
-  @returns %{
-    "assistant" => :assistant,
-    "monthly" => {:checkout, :monthly},
-    "yearly" => {:checkout, :yearly}
-  }
-  @choices Map.keys(@returns)
-  @stored Map.put(Map.new(@returns, fn {stored, next} -> {next, stored} end), :standard, nil)
+  @choices ~w(assistant monthly yearly)
 
   def begin(
         %Scope{user: %User{id: user_id}},
@@ -36,15 +30,14 @@ defmodule FrontmanServer.WordPress.SetupApproval do
         site,
         challenge,
         deadline,
-        next,
+        continuation,
         prove
       )
       when is_binary(user_id) and is_binary(attempt) and byte_size(attempt) in 16..512 and
-             is_integer(deadline) do
+             is_integer(deadline) and continuation in [nil | @choices] do
     now = System.system_time(:second)
 
     with true <- deadline > now,
-         {:ok, continuation} <- Map.fetch(@stored, next),
          {:ok, ^site} <- Installation.from_input(site),
          {:ok, digest} <- decode_secret(challenge) do
       request = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
@@ -75,8 +68,7 @@ defmodule FrontmanServer.WordPress.SetupApproval do
 
   def begin(_scope, _attempt, _site, _challenge, _deadline, _continuation, _prove), do: @invalid
 
-  # A webhook or saved site alone is not consent for this return. Claim the continuation
-  # on the matching approved grant, once, before asking Stripe to open a checkout.
+  # A saved site alone is not consent: claim the choice bound to this grant exactly once.
   def consume_return(%Scope{user: %User{id: user_id}}, attempt, site)
       when is_binary(user_id) and is_binary(attempt) and is_binary(site) do
     query =
@@ -88,7 +80,7 @@ defmodule FrontmanServer.WordPress.SetupApproval do
 
     with_live_lock(query, fn approval ->
       approval |> Ecto.Changeset.change(continuation: "returned") |> Repo.update!(log: false)
-      {:ok, Map.fetch!(@returns, approval.continuation)}
+      {:ok, approval.continuation}
     end)
   end
 

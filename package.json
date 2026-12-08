@@ -47,7 +47,7 @@
 		"rescript-vitest/vitest": "5.0.5",
 		"qs": "^6.16.1",
 		"yaml": ">=2.8.3",
-		"esbuild": ">=0.28.1",
+		"esbuild": ">=0.28.2",
 		"postcss": ">=8.5.23",
 		"postcss-nested/postcss-selector-parser": "7.1.6",
 		"@tailwindcss/typography/postcss-selector-parser": "7.1.6",

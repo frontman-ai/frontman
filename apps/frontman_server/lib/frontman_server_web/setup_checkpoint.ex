@@ -4,7 +4,7 @@ defmodule FrontmanServerWeb.SetupCheckpoint do
   alias FrontmanServer.{Billing, WordPress}
 
   def load(scope, target, selection) do
-    {has_sites?, sites} = WordPress.setup_sites(scope, target)
+    {has_sites?, sites} = sites_for_target(scope, target)
     access = Billing.subscription_access(scope)
     selected = select(sites, selection)
 
@@ -16,11 +16,24 @@ defmodule FrontmanServerWeb.SetupCheckpoint do
       target: target,
       blocker: blocker(sites, selected, access),
       revision:
-        {scope.user.id, sites, access, target}
+        {scope.user.id, has_sites?, sites, access, target}
         |> :erlang.term_to_binary()
         |> then(&:crypto.hash(:sha256, &1))
         |> Base.url_encode64(padding: false)
     }
+  end
+
+  defp sites_for_target(scope, nil) do
+    sites = WordPress.list_sites(scope)
+    {sites != [], sites}
+  end
+
+  defp sites_for_target(scope, target) do
+    case WordPress.connection_status_for_installation(scope, target) do
+      :no_connected_sites -> {false, []}
+      :installation_not_connected -> {true, []}
+      {:connected, site} -> {true, [site]}
+    end
   end
 
   defp select([site], {:display, _}), do: site
