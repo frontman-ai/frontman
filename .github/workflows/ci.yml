@@ -671,7 +671,6 @@ jobs:
 
       - name: Start PostgreSQL
         run: |
-          # Label the data volume so the host can reclaim it if CI is interrupted.
           docker volume create --label dev.frontman.ci.postgres=true "$CI_POSTGRES_NAME"
           docker run --detach --rm \
             --name "$CI_POSTGRES_NAME" \
