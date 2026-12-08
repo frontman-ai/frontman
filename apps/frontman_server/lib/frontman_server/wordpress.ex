@@ -10,14 +10,20 @@ defmodule FrontmanServer.WordPress do
   alias FrontmanServer.Accounts.Scope
   alias FrontmanServer.Protocols.MCP.Schema
   alias FrontmanServer.{PublicURL, Repo}
-  alias FrontmanServer.WordPress.Connection
+  alias FrontmanServer.WordPress.{Connection, Installation}
 
   def list_sites(%Scope{} = scope) do
-    scope
-    |> Scope.user_id()
-    |> Connection.sites_for_user()
-    |> Repo.all()
-    |> Enum.map(fn site -> %{id: site.id, label: URI.parse(site.catalog_url).host} end)
+    Enum.map(owned_site_rows(scope), &site_summary/1)
+  end
+
+  def find_connected_site(%Scope{} = scope, canonical_address)
+      when is_binary(canonical_address) do
+    sites = owned_site_rows(scope)
+
+    case Enum.find(sites, &Installation.matches_catalog?(canonical_address, &1.catalog_url)) do
+      nil -> nil
+      site -> site_summary(site)
+    end
   end
 
   def catalog(%Scope{} = scope, site_id, timeout) when timeout > 0 do
@@ -80,7 +86,7 @@ defmodule FrontmanServer.WordPress do
     site_ids
     |> Enum.group_by(fn id ->
       case Map.fetch(connections, id) do
-        {:ok, connection} -> origin(connection.catalog_url)
+        {:ok, connection} -> Connection.origin(connection.catalog_url)
         :error -> {:missing, id}
       end
     end)
@@ -112,8 +118,8 @@ defmodule FrontmanServer.WordPress do
              is_binary(password) and byte_size(catalog_url) <= 2048 and
              byte_size(call_url) <= 2048 and byte_size(username) in 1..255 and
              byte_size(password) in 1..256 do
-    with {:ok, origin} <- origin(catalog_url),
-         {:ok, ^origin} <- origin(call_url),
+    with {:ok, origin} <- Connection.origin(catalog_url),
+         {:ok, ^origin} <- Connection.origin(call_url),
          {:ok, %{"tools" => tools}} when is_list(tools) <-
            request(catalog_url, username, password, :get, nil),
          {:ok, connection} <-
@@ -133,9 +139,15 @@ defmodule FrontmanServer.WordPress do
 
   def connect(%Scope{}, _params), do: {:error, :connection_failed}
 
-  def connected?(%Scope{} = scope, catalog_url) when is_binary(catalog_url) do
+  def catalog_connected?(%Scope{} = scope, catalog_url) when is_binary(catalog_url) do
     scope |> Scope.user_id() |> Connection.owned_catalog(catalog_url) |> Repo.exists?()
   end
+
+  defp owned_site_rows(scope) do
+    scope |> Scope.user_id() |> Connection.sites_for_user() |> Repo.all()
+  end
+
+  defp site_summary(site), do: %{id: site.id, label: URI.parse(site.catalog_url).host}
 
   defp validated_tools(%{"tools" => tools} = catalog, deadline) do
     defaults = %{"resultType" => "complete", "ttlMs" => 0, "cacheScope" => "private"}
@@ -208,17 +220,6 @@ defmodule FrontmanServer.WordPress do
       end
 
     request(url, connection.username, connection.password, method, body, timeout)
-  end
-
-  defp origin(url) do
-    case URI.parse(url) do
-      %URI{scheme: "https", host: host, userinfo: nil, fragment: nil, port: port}
-      when is_binary(host) and byte_size(host) > 0 ->
-        {:ok, {String.downcase(host), port}}
-
-      _ ->
-        {:error, :invalid_url}
-    end
   end
 
   defp request(url, username, password, method, body, timeout \\ 15_000) do
