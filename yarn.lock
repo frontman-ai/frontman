@@ -12850,11 +12850,11 @@ __metadata:
   linkType: hard
 
 "preact-render-to-string@npm:^6.8.2":
-  version: 6.8.2
-  resolution: "preact-render-to-string@npm:6.8.2"
+  version: 6.8.3
+  resolution: "preact-render-to-string@npm:6.8.3"
   peerDependencies:
     preact: ">=10 || >= 11.0.0-0"
-  checksum: 10c0/5a29ab34c304fb405832e60fc224e7b0dfc8f58abc984965f3b5a397590dde77ca133e83e1c497c35f8940d97c0a701dc7eddd6d598a9abd7f8e304988e7aa6e
+  checksum: 10c0/b7d18530c9cb6644fd23657ce1f2453fabbea37518ce284a243aff6b5be8bcea1bc2770a7f2f9c950333b0438f52453ea85faad60ad2140166706599aede244a
   languageName: node
   linkType: hard
 
