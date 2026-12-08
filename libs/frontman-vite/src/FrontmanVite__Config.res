@@ -11,25 +11,6 @@ let defaultHost = switch Bindings.Process.env->Dict.get("FRONTMAN_HOST") {
 | None => Hosts.apiHost
 }
 
-let normalizeHost = (host: string): string => {
-  let trimmed = host->String.trim
-  let candidate = switch trimmed->String.includes("://") {
-  | true => trimmed
-  | false => "https://" ++ trimmed
-  }
-
-  try {
-    let parsed = WebAPI.URL.make(~url=candidate)
-    let normalized = switch parsed.port {
-    | "" | "443" => parsed.hostname
-    | port => `${parsed.hostname}:${port}`
-    }
-    normalized->String.toLowerCase
-  } catch {
-  | _ => trimmed->String.toLowerCase
-  }
-}
-
 @@live
 type t = {
   @live
@@ -60,7 +41,7 @@ type jsConfigInput = {
 }
 
 let makeFromObject = (config: jsConfigInput): t => {
-  let host = config.host->Option.getOr(defaultHost)->normalizeHost
+  let host = config.host->Option.getOr(defaultHost)->Hosts.normalizeConfiguredHost
 
   let isDev = config.isDev->Option.getOr(host != Hosts.apiHost->String.toLowerCase)
 
@@ -78,28 +59,11 @@ let makeFromObject = (config: jsConfigInput): t => {
   let serverName = config.serverName->Option.getOr("frontman-vite")
   let serverVersion = config.serverVersion->Option.getOr(packageVersion)
 
-  let clientUrl = {
-    let baseUrl = config.clientUrl->Option.getOr(
-      Bindings.Process.env
-      ->Dict.get("FRONTMAN_CLIENT_URL")
-      ->Option.getOr(
-        switch isDev {
-        | true => Hosts.devClientJs
-        | false => Hosts.clientJs
-        },
-      ),
-    )
-    let url = WebAPI.URL.make(~url=baseUrl)
-    switch url.searchParams->WebAPI.URLSearchParams.has(~name="clientName") {
-    | true => ()
-    | false => url.searchParams->WebAPI.URLSearchParams.set(~name="clientName", ~value="vite")
-    }
-    switch url.searchParams->WebAPI.URLSearchParams.has(~name="host") {
-    | true => ()
-    | false => url.searchParams->WebAPI.URLSearchParams.set(~name="host", ~value=host)
-    }
-    url.href
-  }
+  let clientUrl = Hosts.clientUrlWithDefaults(
+    ~baseUrl=config.clientUrl->Option.getOr(Hosts.defaultClientUrl(~isDev)),
+    ~clientName="vite",
+    ~host,
+  )
 
   {
     isDev,
@@ -110,12 +74,7 @@ let makeFromObject = (config: jsConfigInput): t => {
     serverVersion,
     host,
     clientUrl,
-    clientCssUrl: config.clientCssUrl->Option.orElse(
-      switch isDev {
-      | true => None
-      | false => Some(Hosts.clientCss)
-      },
-    ),
+    clientCssUrl: config.clientCssUrl->Option.orElse(Hosts.defaultClientCssUrl(~isDev)),
     entrypointUrl: config.entrypointUrl,
   }
 }
