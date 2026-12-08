@@ -20,7 +20,6 @@ defmodule FrontmanServer.WordPress do
       when is_binary(canonical_address) do
     sites = owned_site_rows(scope)
 
-    # Rows are ordered by ID so duplicate saves resolve to the same connection.
     case Enum.find(sites, &Installation.matches_catalog?(canonical_address, &1.catalog_url)) do
       nil -> nil
       site -> site_summary(site)

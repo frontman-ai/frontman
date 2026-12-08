@@ -9,7 +9,6 @@ defmodule FrontmanServer.WordPress.Installation do
 
   @tools_route "/frontman/v1/tools"
   @max_url_bytes 2048
-  # Leave room for the rest of the signed browser session when saving a launch target.
   @max_launch_bytes 512
   @dns_label ~r/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/i
   @numeric_label ~r/\A(?:[0-9]+|0x[0-9a-f]*)\z/i
@@ -78,7 +77,6 @@ defmodule FrontmanServer.WordPress.Installation do
   end
 
   defp route_base_path(path, "rest_route=" <> route, expected) do
-    # Match the entire query rather than collapsing duplicate route parameters into a map.
     case URI.decode(route) do
       ^expected ->
         {:ok, path |> String.replace_suffix("/", "") |> String.replace_suffix("/index.php", "")}
@@ -133,7 +131,6 @@ defmodule FrontmanServer.WordPress.Installation do
   end
 
   defp safe_segment?(segment) do
-    # A browser or server can reinterpret an encoded separator or dot segment.
     decoded = URI.decode(segment)
 
     with true <- String.valid?(decoded),
