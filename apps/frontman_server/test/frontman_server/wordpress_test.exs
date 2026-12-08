@@ -56,6 +56,74 @@ defmodule FrontmanServer.WordPressTest do
     end
   end
 
+  @tools "/frontman/v1/tools"
+
+  test "finds the saved connection for each WordPress REST catalog format" do
+    for path <- ["", "/Blog"],
+        endpoint <- [
+          "/wp-json" <> @tools,
+          "/index.php/wp-json" <> @tools,
+          "/?rest_route=" <> @tools,
+          "/index.php?rest_route=%2Ffrontman%2Fv1%2Ftools"
+        ] do
+      {id, result} =
+        lookup_saved_catalog(
+          "https://example.com" <> path,
+          "https://EXAMPLE.com:443" <> path <> endpoint
+        )
+
+      assert %{id: ^id} = result
+    end
+
+    base = "https://example.com:8443/Blog"
+    {id, result} = lookup_saved_catalog(base, base <> "/wp-json" <> @tools)
+    assert %{id: ^id} = result
+  end
+
+  test "a shared hostname or path prefix does not identify a saved installation" do
+    for other <- [
+          "http://example.com/Blog",
+          "https://www.example.com/Blog",
+          "https://example.com:8443/Blog",
+          "https://user@example.com/Blog",
+          "https://example.com",
+          "https://example.com/blog",
+          "https://example.com/Blogs",
+          "https://example.com/Blog/shop",
+          "https://example.com/Blog/wp-admin",
+          "https://example.com/Blog/frontman",
+          "https://example.com/Blog%2f"
+        ],
+        endpoint <- ["/wp-json" <> @tools, "/index.php?rest_route=" <> @tools] do
+      assert {_, nil} = lookup_saved_catalog("https://example.com/Blog", other <> endpoint)
+    end
+  end
+
+  test "ignores saved URLs pointing at other endpoints, fragments, or ambiguous routes" do
+    base = "https://example.com/Blog"
+    pretty = "/wp-json" <> @tools
+    plain = "/?rest_route=" <> @tools
+
+    for suffix <- [
+          "/tools",
+          pretty <> "/call",
+          pretty <> "#credentials",
+          plain <> "/call",
+          pretty <> "?rest_route=" <> @tools,
+          plain <> "&rest_route=/other",
+          plain <> "&context=edit",
+          "/different.php?rest_route=" <> @tools
+        ] do
+      assert {_, nil} = lookup_saved_catalog(base, base <> suffix)
+    end
+  end
+
+  defp lookup_saved_catalog(base, catalog_url) do
+    owner = user_fixture()
+    site = insert_site(owner, catalog_url)
+    {site.id, WordPress.find_connected_site(Scope.for_user(owner), base)}
+  end
+
   defp insert_site(user, catalog_url) do
     Repo.insert!(%Connection{
       user_id: user.id,
