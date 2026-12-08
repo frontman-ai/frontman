@@ -10,7 +10,8 @@ defmodule FrontmanServer.WordPress do
   alias FrontmanServer.Accounts.Scope
   alias FrontmanServer.Protocols.MCP.Schema
   alias FrontmanServer.{PublicURL, Repo}
-  alias FrontmanServer.WordPress.{Connection, Installation, SetupApproval}
+  alias FrontmanServer.WordPress.{Connection, SetupApproval}
+  alias FrontmanServer.WordPress.Installation.Endpoints
 
   def list_sites(%Scope{} = scope) do
     Enum.map(owned_site_rows(scope), &site_summary/1)
@@ -31,7 +32,7 @@ defmodule FrontmanServer.WordPress do
         :no_connected_sites
 
       sites ->
-        case Enum.find(sites, &Installation.matches_catalog?(installation, &1.catalog_url)) do
+        case Enum.find(sites, &Endpoints.matches_catalog?(installation, &1.catalog_url)) do
           nil -> :installation_not_connected
           site -> {:connected, site_summary(site)}
         end
@@ -84,8 +85,8 @@ defmodule FrontmanServer.WordPress do
         %{"catalog_url" => catalog, "call_url" => call} = attrs
       ) do
     with {:ok, approval} <- SetupApproval.authenticate(request, site, verifier),
-         true <- Installation.matches_catalog?(approval.site, catalog),
-         true <- Installation.matches_call?(approval.site, call),
+         true <- Endpoints.matches_catalog?(approval.site, catalog),
+         true <- Endpoints.matches_call?(approval.site, call),
          {:ok, changeset} <- connection_changeset(Scope.for_user(approval.user), attrs) do
       connection = Ecto.Changeset.apply_changes(changeset)
       receipt = SetupApproval.receipt(verifier, connection)
