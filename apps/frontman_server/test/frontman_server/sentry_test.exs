@@ -1,6 +1,9 @@
 defmodule FrontmanServer.SentryTest do
   use ExUnit.Case, async: true
 
+  import Phoenix.ConnTest
+  import Plug.Conn, only: [put_private: 3]
+
   require Logger
 
   alias FrontmanServer.Accounts.Scope
@@ -9,6 +12,8 @@ defmodule FrontmanServer.SentryTest do
   alias FrontmanServer.Observability.SentryContext
   alias FrontmanServer.Tasks.InteractionSchema
   alias FrontmanServer.Test.SentryFixture
+
+  @endpoint FrontmanServerWeb.Endpoint
 
   setup do
     SentryFixture.start!()
@@ -21,6 +26,21 @@ defmodule FrontmanServer.SentryTest do
     test "leaves unrelated events unchanged" do
       event = Sentry.Event.transform_exception(%RuntimeError{message: "unrelated"}, [])
       assert SentryReporting.before_send(event) == event
+    end
+
+    test "keeps the CSRF rejection at 403 and reports it as a Sentry warning" do
+      assert_error_sent 403, fn ->
+        build_conn()
+        |> put_private(:plug_skip_csrf_protection, false)
+        |> post("/users/log-in")
+      end
+
+      assert [
+               %Sentry.Event{
+                 level: :warning,
+                 original_exception: %Plug.CSRFProtection.InvalidCSRFTokenError{}
+               }
+             ] = Sentry.Test.pop_sentry_reports()
     end
 
     test "sentry is in test mode" do

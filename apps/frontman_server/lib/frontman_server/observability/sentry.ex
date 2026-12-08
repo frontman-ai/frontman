@@ -2,6 +2,12 @@ defmodule FrontmanServer.Observability.Sentry do
   @moduledoc false
 
   def before_send(
+        %Sentry.Event{original_exception: %Plug.CSRFProtection.InvalidCSRFTokenError{}} = event
+      ) do
+    %{event | level: :warning}
+  end
+
+  def before_send(
         %Sentry.Event{
           original_exception: %Ecto.InvalidChangesetError{changeset: changeset}
         } = event
