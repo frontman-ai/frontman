@@ -18,7 +18,7 @@
             "#{@intended_label} is connected."
 
           @intended_label ->
-            "Approve the site connection in WordPress. This page updates when the connection is saved."
+            "Connect this site from Frontman in the WordPress tab. This page updates when the connection is saved."
 
           @selected ->
             "Update your site from the conversation you already have open."
@@ -59,7 +59,7 @@
             name="setup_action"
             value={if @intended_label, do: "open", else: "install"}
             class={[Layouts.connection_button_class(), "mt-4"]}
-          >{if @intended_label, do: "Open WordPress", else: "Install Frontman"}</button>
+          >{if @intended_label, do: "Open Frontman in WordPress", else: "Install Frontman"}</button>
           <button
             name="setup_action"
             value={if @intended_label, do: "install", else: "open"}
@@ -85,7 +85,9 @@
               in your WordPress dashboard.
             </li>
             <li>Open Frontman and sign in as {@current_scope.user.email}.</li>
-            <li>Review the permissions and connect your site.</li>
+            <li>
+              If asked, review the permissions and choose <strong>Connect this site</strong>.
+            </li>
           </ol>
           <p class="mt-2">
             The dashboard opens in a new tab. Sign in as an administrator if asked. Keep this tab open; your site will appear automatically.

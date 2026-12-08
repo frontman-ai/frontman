@@ -34,13 +34,6 @@ defmodule FrontmanServer.WordPress.Installation do
 
   def from_input(_value), do: :error
 
-  def site_base(value) do
-    case parse_url(value) do
-      {:ok, origin, path, nil} -> {:ok, origin <> String.trim_trailing(path, "/")}
-      _ -> :error
-    end
-  end
-
   @doc "Builds a dashboard destination from the canonical base returned by `from_input/1`."
   def dashboard_url(base, "install") do
     base <>
@@ -52,23 +45,17 @@ defmodule FrontmanServer.WordPress.Installation do
     base <> "/wp-admin/admin.php?page=frontman&frontman_intent=assistant"
   end
 
-  def matches_catalog?(base, catalog), do: matches_route?(base, catalog, @tools_route)
-
-  def matches_connection?(base, catalog, call) do
-    matches_catalog?(base, catalog) and matches_route?(base, call, @tools_route <> "/call")
-  end
-
-  defp matches_route?(canonical_base, url, route) do
-    with {:ok, origin, path, query} <- parse_url(url),
-         {:ok, base_path} <- route_base_path(path, query, route) do
+  def matches_catalog?(canonical_base, catalog_url) do
+    with {:ok, origin, path, query} <- parse_url(catalog_url),
+         {:ok, base_path} <- catalog_base_path(path, query) do
       canonical_base == origin <> base_path
     else
       _ -> false
     end
   end
 
-  defp route_base_path(path, nil, route) do
-    suffixes = ["/index.php/wp-json" <> route, "/wp-json" <> route]
+  defp catalog_base_path(path, nil) do
+    suffixes = ["/index.php/wp-json" <> @tools_route, "/wp-json" <> @tools_route]
 
     case Enum.find(suffixes, &String.ends_with?(path, &1)) do
       nil -> :error
@@ -76,9 +63,9 @@ defmodule FrontmanServer.WordPress.Installation do
     end
   end
 
-  defp route_base_path(path, "rest_route=" <> route, expected) do
+  defp catalog_base_path(path, "rest_route=" <> route) do
     case URI.decode(route) do
-      ^expected ->
+      @tools_route ->
         {:ok, path |> String.replace_suffix("/", "") |> String.replace_suffix("/index.php", "")}
 
       _ ->
@@ -86,7 +73,7 @@ defmodule FrontmanServer.WordPress.Installation do
     end
   end
 
-  defp route_base_path(_path, _query, _route), do: :error
+  defp catalog_base_path(_path, _query), do: :error
 
   defp parse_url(value) when is_binary(value) and byte_size(value) in 1..@max_url_bytes do
     with true <- String.valid?(value),

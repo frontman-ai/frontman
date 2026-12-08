@@ -7,53 +7,38 @@ defmodule FrontmanServer.WordPressTest do
   alias FrontmanServer.WordPress
   alias FrontmanServer.WordPress.Connection
 
-  describe "connected sites" do
-    test "lists owned sites including legacy catalog URLs" do
-      owner = user_fixture()
-      scope = Scope.for_user(owner)
+  test "list_sites returns all owned sites, including legacy catalogs" do
+    owner = user_fixture()
+    scope = Scope.for_user(owner)
+    legacy = insert_site(owner, "https://Legacy.example:8443/My%2FBlog/wp-json/frontman/v1/tools")
+    current = insert_site(owner, "https://studio.example/wp-json/frontman/v1/tools")
+    insert_site(user_fixture(), legacy.catalog_url)
 
-      legacy =
-        insert_site(owner, "https://Legacy.example:8443/My%2FBlog/wp-json/frontman/v1/tools")
+    expected =
+      Enum.sort_by(
+        [%{id: legacy.id, label: "Legacy.example"}, %{id: current.id, label: "studio.example"}],
+        & &1.id
+      )
 
-      current = insert_site(owner, "https://studio.example/wp-json/frontman/v1/tools")
-      insert_site(user_fixture(), legacy.catalog_url)
+    assert WordPress.list_sites(scope) == expected
+    assert WordPress.find_connected_site(scope, "https://legacy.example:8443/My%2FBlog") == nil
+  end
 
-      expected =
-        Enum.sort_by(
-          [%{id: legacy.id, label: "Legacy.example"}, %{id: current.id, label: "studio.example"}],
-          & &1.id
-        )
+  test "find_connected_site requires an owned exact match and picks the lowest duplicate ID" do
+    owner = user_fixture()
+    scope = Scope.for_user(owner)
+    base = "https://studio.example/blog"
+    catalog_url = base <> "/wp-json/frontman/v1/tools"
+    insert_site(owner, "https://studio.example/blog-archive/wp-json/frontman/v1/tools")
+    insert_site(user_fixture(), catalog_url)
 
-      assert WordPress.list_sites(scope) == expected
-      assert WordPress.find_connected_site(scope, "https://legacy.example:8443/My%2FBlog") == nil
-    end
+    assert WordPress.find_connected_site(scope, base) == nil
 
-    test "requires an owned exact match and picks the lowest connection ID for duplicate saves" do
-      owner = user_fixture()
-      scope = Scope.for_user(owner)
-      base = "https://studio.example/blog"
-      catalog_url = base <> "/wp-json/frontman/v1/tools"
-      insert_site(user_fixture(), catalog_url)
+    first = insert_site(owner, catalog_url)
+    second = insert_site(owner, catalog_url)
 
-      assert WordPress.list_sites(scope) == []
-      assert WordPress.connection_status_for_installation(scope, base) == :no_connected_sites
-      assert WordPress.find_connected_site(scope, base) == nil
-
-      insert_site(owner, "https://studio.example/blog-archive/wp-json/frontman/v1/tools")
-
-      assert WordPress.connection_status_for_installation(scope, base) ==
-               :installation_not_connected
-
-      assert WordPress.find_connected_site(scope, base) == nil
-
-      first = insert_site(owner, catalog_url)
-      second = insert_site(owner, catalog_url)
-
-      expected = %{id: min(first.id, second.id), label: "studio.example"}
-      assert WordPress.connection_status_for_installation(scope, base) == {:connected, expected}
-      assert WordPress.find_connected_site(scope, base) == expected
-      assert length(WordPress.list_sites(scope)) == 3
-    end
+    assert WordPress.find_connected_site(scope, base) ==
+             %{id: min(first.id, second.id), label: "studio.example"}
   end
 
   @tools "/frontman/v1/tools"

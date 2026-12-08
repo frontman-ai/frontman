@@ -4,7 +4,6 @@ import {dirname} from "node:path";
 import {chromium} from "playwright";
 import {signInFixture} from "./fixture-auth.mjs";
 
-// The boundary under test starts at a persisted connection, not WordPress installation.
 const base = new URL(process.argv[2]);
 assert.equal(base.hostname, "127.0.0.1");
 assert.equal(process.env.MIX_ENV, "test");
@@ -30,7 +29,6 @@ function saveConnection(installation) {
   `], {timeout: 30_000});
 }
 
-// Exercise the real dashboard redirect without making an outbound request to a WordPress site.
 const browser = await chromium.launch({args: ["--host-resolver-rules=MAP studio.example ~NOTFOUND"]});
 const recording = process.env.ONBOARDING_CHECKPOINT_VIDEO;
 try {

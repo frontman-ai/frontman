@@ -276,7 +276,6 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
     selected_from_sites(setup_sites(conn), id)
   end
 
-  # Standalone setup has no final assistant callback to release its launch target.
   defp finish_standalone_setup(conn, nil, :return_to_assistant, target, site)
        when is_binary(target) do
     conn |> put_session(:setup_site_id, site.id) |> ConnectHandoff.clear_intended_site()
@@ -293,11 +292,7 @@ defmodule FrontmanServerWeb.ConnectHandoffController do
   defp sites_for_target(scope, nil), do: WordPress.list_sites(scope)
 
   defp sites_for_target(scope, target) do
-    case WordPress.connection_status_for_installation(scope, target) do
-      {:connected, site} -> [site]
-      :installation_not_connected -> []
-      :no_connected_sites -> []
-    end
+    List.wrap(WordPress.find_connected_site(scope, target))
   end
 
   defp selected_page_site([site], _id), do: site
