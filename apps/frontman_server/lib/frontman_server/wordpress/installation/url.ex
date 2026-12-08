@@ -7,17 +7,16 @@
 defmodule FrontmanServer.WordPress.Installation.URL do
   @moduledoc false
 
+  alias FrontmanServer.WordPress.Origin
+
   @max_url_bytes 2048
   @dns_label ~r/\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/i
   @numeric_label ~r/\A(?:[0-9]+|0x[0-9a-f]*)\z/i
 
   def parse(value) when is_binary(value) and byte_size(value) in 1..@max_url_bytes do
     with true <- String.valid?(value),
-         %{scheme: scheme, host: host, path: path} = uri <- :uri_string.parse(value),
-         "https" <- String.downcase(scheme),
-         nil <- uri[:userinfo],
-         nil <- uri[:fragment],
-         port when port in 1..65_535 <- Map.get(uri, :port, 443),
+         %{path: path} = uri <- :uri_string.parse(value),
+         {:ok, {host, port}} when port in 1..65_535 <- Origin.key(uri),
          {:ok, host} <- canonical_host(host),
          true <- safe_path?(path) do
       origin = URI.to_string(%URI{scheme: "https", host: host, port: port})
@@ -40,7 +39,7 @@ defmodule FrontmanServer.WordPress.Installation.URL do
         with true <- byte_size(host) <= 253,
              true <- Enum.all?(labels, &Regex.match?(@dns_label, &1)),
              false <- Regex.match?(@numeric_label, List.last(labels)) do
-          {:ok, String.downcase(host)}
+          {:ok, host}
         else
           _ -> :error
         end
