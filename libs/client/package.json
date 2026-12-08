@@ -35,7 +35,7 @@
 		"dist"
 	],
 	"devDependencies": {
-		"@babel/core": "^8.0.9",
+		"@babel/core": "^8.1.0",
 		"@base-ui/react": "^1.9.0",
 		"@biomejs/biome": "^2.6.4",
 		"@bluehotdog/reworker": "https://github.com/frontman-ai/reworker.git#head=main",
