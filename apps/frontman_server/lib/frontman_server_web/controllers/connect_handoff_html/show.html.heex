@@ -2,9 +2,9 @@
   <Layouts.connection
     title={
       cond do
-        !@selected && @intended_label -> "Finish connecting #{@intended_label}"
-        !@selected -> "Connect your WordPress site"
-        @blocker == :none -> "Your site is ready"
+        @setup_step == :site && @intended_label -> "Finish connecting #{@intended_label}"
+        @setup_step == :site -> "Connect your WordPress site"
+        @setup_step == :return_to_assistant -> "Your site is ready"
         @conn.params["checkout"] == "success" -> "Confirming your plan"
         true -> "Get assistant access"
       end
@@ -17,11 +17,8 @@
           @selected && @intended_label ->
             "#{@intended_label} is connected."
 
-          @intended_label && @site_offer != :default ->
-            "Open WordPress and approve the connection for this site."
-
           @intended_label ->
-            "Approve the site connection in WordPress. This page updates when the connection is saved."
+            "Connect this site from Frontman in the WordPress tab. This page updates when the connection is saved."
 
           @selected ->
             "Update your site from the conversation you already have open."
@@ -43,8 +40,8 @@
           for={@form}
           action={~p"/wordpress/connect/launch"}
           method="post"
-          target={if @site_offer == :default, do: "_blank"}
-          rel={if @site_offer == :default, do: "noopener noreferrer"}
+          target="_blank"
+          rel="noopener noreferrer"
           id="connect-site-launch"
         >
           <input type="hidden" name="ref" value={@ref} />
@@ -58,40 +55,20 @@
             required
             class={Layouts.connection_input_class()}
           />
-          <div :if={@site_offer != :default} class="mt-4 space-y-3">
-            <%= case @site_offer do %>
-              <% {:choose, offers} -> %>
-                <.plan_choices offers={offers} selected={@form[:interval].value} />
-                <p class="text-sm text-zinc-400">
-                  You'll confirm your plan at checkout after you approve the site in WordPress.
-                </p>
-              <% :active_plan -> %>
-                <p class="text-sm text-zinc-400">
-                  Your current plan includes assistant access. No checkout is needed.
-                </p>
-              <% :prices_unavailable -> %>
-                <.prices_unavailable />
-            <% end %>
-          </div>
           <button
             name="setup_action"
-            disabled={@site_offer == :prices_unavailable}
             value={if @intended_label, do: "open", else: "install"}
             class={[Layouts.connection_button_class(), "mt-4"]}
-          >{if @intended_label, do: "Open WordPress", else: "Install Frontman"}</button>
+          >{if @intended_label, do: "Open Frontman in WordPress", else: "Install Frontman"}</button>
           <button
             name="setup_action"
-            disabled={@site_offer == :prices_unavailable}
             value={if @intended_label, do: "install", else: "open"}
             class="mt-3 w-full text-center text-sm text-primary-200 underline"
           >{if @intended_label,
             do: "Reopen the plugin installer",
             else: "Already installed? Open Frontman"}</button>
           <p class="mt-2 text-sm text-zinc-400">
-            {if @site_offer == :default,
-              do: "WordPress opens in a new tab. Keep this page open.",
-              else:
-                "WordPress opens in this tab. After activation, choose Continue assistant setup."}
+            WordPress opens in a new tab. Keep this page open.
           </p>
         </.form>
         <details class="text-sm leading-6 text-zinc-400">
@@ -101,23 +78,19 @@
               Install and activate the
               <a
                 href="https://wordpress.org/plugins/frontman-agentic-ai-editor/"
-                target={if @site_offer == :default, do: "_blank"}
-                rel={if @site_offer == :default, do: "noopener noreferrer"}
+                target="_blank"
+                rel="noopener noreferrer"
                 class="underline"
               >Frontman plugin</a>
               in your WordPress dashboard.
             </li>
-            <li :if={@ref}>
-              In the WordPress Plugins screen, choose <strong>Continue assistant setup</strong>. If that action is missing, update the plugin or use Open Frontman and sign in as {@current_scope.user.email}.
+            <li>Open Frontman and sign in as {@current_scope.user.email}.</li>
+            <li>
+              If asked, review the permissions and choose <strong>Connect this site</strong>.
             </li>
-            <li :if={!@ref}>Open Frontman and sign in as {@current_scope.user.email}.</li>
-            <li>Review the permissions and connect your site.</li>
           </ol>
           <p class="mt-2">
-            {if @site_offer == :default,
-              do:
-                "The dashboard opens in a new tab. Sign in as an administrator if asked. Keep this tab open; your site will appear automatically.",
-              else: "Sign in to WordPress as an administrator if asked."}
+            The dashboard opens in a new tab. Sign in as an administrator if asked. Keep this tab open; your site will appear automatically.
           </p>
         </details>
       </div>
@@ -156,7 +129,7 @@
         <p class="mt-1 break-all text-sm font-medium">{@selected.label}</p>
       </div>
       <section
-        :if={@blocker in [:subscription_required, :subscription_inactive]}
+        :if={@setup_step == :access}
         id="connect-access"
         class="space-y-4"
       >
@@ -201,7 +174,7 @@
         </.form>
       </section>
       <.form
-        :if={@blocker == :none && @ref}
+        :if={@setup_step == :return_to_assistant && @ref}
         for={@form}
         action={~p"/auth/mcp/workos/pending"}
         method="post"
@@ -222,7 +195,7 @@
         <button id="connect-continue" class={Layouts.connection_button_class()}>Continue to your assistant</button>
       </.form>
       <p
-        :if={@blocker == :none && !@ref}
+        :if={@setup_step == :return_to_assistant && !@ref}
         id="connect-finished"
         class="text-sm leading-6 text-zinc-300"
       >

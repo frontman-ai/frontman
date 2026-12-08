@@ -38,13 +38,11 @@ defmodule FrontmanServerWeb.UserAuth do
   def log_in_user(conn, user, params \\ %{}) do
     user_return_to = get_session(conn, :user_return_to)
 
-    user_id = user.id
-
     pending_connect_handoff =
       case get_session(conn, :connect_handoff) do
-        %{"user_id" => nil} = pending -> Map.put(pending, "user_id", user_id)
-        %{"user_id" => ^user_id} = pending -> pending
-        _ -> nil
+        %{"user_id" => nil} = pending -> Map.put(pending, "user_id", user.id)
+        %{} = pending -> pending
+        nil -> nil
       end
 
     conn
@@ -138,7 +136,6 @@ defmodule FrontmanServerWeb.UserAuth do
     end
 
     conn
-    |> FrontmanServerWeb.ConnectHandoff.revoke_site_approval()
     |> renew_session(nil)
     |> delete_resp_cookie(@remember_me_cookie)
   end

@@ -66,15 +66,6 @@ assets-setup:
 	mix tailwind.install --if-missing
 	mix esbuild.install --if-missing
 
-.PHONY: assets-rescript assets-stage
-assets-rescript:
-	$(MAKE) -C ../../libs/frontman-client build
-
-assets-stage: assets-rescript
-	cd assets && yarn esbuild js/app.js --bundle --format=esm --target=es2022 --external:'phoenix*' --minify --outfile=../_build/assets/js/app.js
-
-assets-build assets-deploy dev dev-container: assets-rescript
-
 assets-build:
 	mix compile
 	mix tailwind frontman_server

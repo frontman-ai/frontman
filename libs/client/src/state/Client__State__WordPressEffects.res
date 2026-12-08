@@ -6,8 +6,6 @@ module Log = FrontmanLogs.Logs.Make({
 })
 let requireEmbeddedAuthentication = Client__State__RequestAuth.requireEmbeddedAuthentication
 
-// A read is never consent. Only the popup-bound operation may follow a
-// definitive unlinked + enabled status with a credential request.
 let shouldLinkAtSignIn = (status: result<wordPressConnection, wordPressError>) =>
   switch status {
   | Ok({connected: false, enabled: true}) => true

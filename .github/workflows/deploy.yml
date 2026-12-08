@@ -61,16 +61,6 @@ jobs:
           VITE_HEAP_APP_ID: ${{ secrets.HEAP_APP_ID }}
         run: make -C libs/client build-standalone
 
-      - name: Bundle npm imports for the Phoenix release
-        run: make -C apps/frontman_server assets-stage
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: phoenix-js
-          path: apps/frontman_server/_build/assets/js/app.js
-          if-no-files-found: error
-          overwrite: true
-
       - name: Upload client bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -90,7 +80,6 @@ jobs:
 
   deploy-server:
     name: Deploy Server
-    needs: build-client
     runs-on: self-hosted
     environment: production
     env:
@@ -98,12 +87,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
-      - name: Stage Phoenix JS for the Mix build
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: phoenix-js
-          path: apps/frontman_server/assets/js
 
       - name: Setup SSH
         run: |

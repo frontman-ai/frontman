@@ -8,7 +8,6 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
   alias FrontmanServer.Repo
   alias FrontmanServer.Test.Fixtures.Accounts
   alias FrontmanServer.WordPress.Connection
-  alias FrontmanServerWeb.ConnectHandoff
 
   setup :setup_paper_tiger
 
@@ -90,39 +89,20 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
         |> post("/wordpress/connect/launch",
           site_url: "https://studio.example/blog/wp-admin/",
           setup_action: "install",
-          interval: "monthly",
           ref: ref
         )
 
       destination =
         "https://studio.example/blog/wp-admin/plugin-install.php?tab=plugin-information&plugin=frontman-agentic-ai-editor"
 
-      case journey do
-        :generic ->
-          assert redirected_to(launch, 303) == destination
-
-        :handoff ->
-          link =
-            launch
-            |> html_response(200)
-            |> LazyHTML.from_document()
-            |> LazyHTML.query("#wordpress-launch")
-
-          assert LazyHTML.attribute(link, "href") == [destination]
-
-          assert LazyHTML.attribute(link, "data-marker") == [
-                   get_session(launch, :connect_handoff)["launch"].marker
-                 ]
-      end
+      assert redirected_to(launch, 303) == destination
 
       waiting = poll.(launch)
       refute poll.(shown) == waiting
       catalog = "https://studio.example/blog/wp-json/frontman/v1/tools"
       insert_site(Accounts.user_fixture(), catalog)
-      assert poll.(launch) == waiting
       other = insert_site(user, "https://studio.example/other/wp-json/frontman/v1/tools")
-      unmatched = poll.(launch)
-      refute unmatched == waiting
+      assert poll.(launch) == waiting
       page = launch |> recycle() |> get(path) |> html_response(200)
       assert page =~ "Finish connecting studio.example/blog"
       refute page =~ ~s(id="checkout-plan")
@@ -145,7 +125,7 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
       end
 
       insert_site(user, catalog)
-      refute poll.(launch) == unmatched
+      refute poll.(launch) == waiting
       page = launch |> recycle() |> get(path) |> html_response(200)
       assert page =~ "studio.example/blog is connected."
       assert page =~ ~s(id="checkout-plan")
@@ -210,23 +190,13 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
     launch = fn conn, ref, site ->
       conn
       |> recycle()
-      |> post("/wordpress/connect/launch",
-        ref: ref,
-        site_url: site,
-        setup_action: "open",
-        interval: "monthly"
-      )
+      |> post("/wordpress/connect/launch", ref: ref, site_url: site, setup_action: "open")
     end
 
     current = launch.(second, ref, "https://studio.example")
 
-    link =
-      current
-      |> html_response(200)
-      |> LazyHTML.from_document()
-      |> LazyHTML.query("#wordpress-launch")
-
-    assert LazyHTML.attribute(link, "href") == ["https://studio.example/wp-admin/plugins.php"]
+    assert redirected_to(current, 303) ==
+             "https://studio.example/wp-admin/admin.php?page=frontman&frontman_intent=assistant"
 
     for stale <- ["", get_session(first, :connect_handoff)["ref"]] do
       rejected = launch.(current, stale, "https://other.example")
@@ -545,182 +515,6 @@ defmodule FrontmanServerWeb.WordPressOnboardingControllerTest do
     end
 
     assert conn |> get("/wordpress/connect/status") |> redirected_to() == "/users/log-in"
-  end
-
-  describe "same-tab assistant site setup" do
-    test "chooses an offered interval before leaving, without checkout or assistant consent", %{
-      conn: conn
-    } do
-      {shown, ref, path} = assistant_site_form(conn, Accounts.user_fixture())
-      form = launch_form(shown)
-      assert LazyHTML.attribute(form, "target") == []
-
-      assert LazyHTML.query(form, "input[name=interval]") |> LazyHTML.attribute("value") == [
-               "monthly",
-               "yearly"
-             ]
-
-      text = LazyHTML.text(form)
-      assert text =~ "Monthly · USD 20.00 / month"
-      assert text =~ "Yearly · USD 200.00 / year"
-      assert text =~ "7 days free"
-      assert text =~ "Payment method required"
-      refute shown.resp_body =~ "Keep this"
-
-      for invalid <- [nil, "", "weekly"] do
-        rejected = launch_site(shown, ref, invalid)
-        assert redirected_to(rejected) == path
-        assert Phoenix.Flash.get(rejected.assigns.flash, :error) =~ "Choose an available"
-        assert ConnectHandoff.launch_destination(rejected, ref) == :standard
-        refute ConnectHandoff.intended_site(rejected, ref)
-        refute get_session(rejected, :connect_handoff)["launch"]
-      end
-
-      for {value, interval} <- [{"monthly", :monthly}, {"yearly", :yearly}] do
-        launched = launch_site(shown, ref, value)
-        assert html_response(launched, 200) =~ ~s(id="wordpress-launch")
-        assert ConnectHandoff.launch_destination(launched, ref) == {:checkout, interval}
-        assert ConnectHandoff.launch_destination(launched, "stale") == :standard
-        assert ConnectHandoff.intended_site(launched, ref) == "https://studio.example"
-
-        assert launched
-               |> recycle()
-               |> get(path)
-               |> launch_form()
-               |> LazyHTML.query("input[name=interval][checked]")
-               |> LazyHTML.attribute("value") == [value]
-
-        blocked = launched |> recycle() |> post("/auth/mcp/workos/pending", ref: ref)
-        assert html_response(blocked, 403) =~ "Connect a site and activate assistant access"
-
-        checkout =
-          launched |> recycle() |> post("/wordpress/connect/checkout", ref: ref, interval: value)
-
-        assert redirected_to(checkout) == path
-      end
-
-      assert PaperTiger.Test.requests(method: :post, path: "/v1/checkout/sessions") == []
-    end
-
-    test "rechecks prices at POST and offers a retry instead of launching with an unknown plan",
-         %{conn: conn} do
-      {shown, ref, path} = assistant_site_form(conn, Accounts.user_fixture())
-      assert launch_form(shown) |> LazyHTML.text() =~ "Yearly"
-      prices = Application.fetch_env!(:frontman_server, :stripe)
-      on_exit(fn -> Application.put_env(:frontman_server, :stripe, prices) end)
-
-      Application.put_env(
-        :frontman_server,
-        :stripe,
-        Keyword.put(prices, :yearly_price_id, "missing")
-      )
-
-      rejected = launch_site(shown, ref, "monthly")
-      assert redirected_to(rejected) == path
-      assert ConnectHandoff.launch_destination(rejected, ref) == :standard
-      refute get_session(rejected, :connect_handoff)["launch"]
-      form = rejected |> recycle() |> get(path) |> launch_form()
-      assert LazyHTML.text(form) =~ "Refresh to try again"
-
-      assert LazyHTML.query(form, "input[name=interval], button:not([disabled])")
-             |> LazyHTML.to_tree() == []
-
-      Application.put_env(:frontman_server, :stripe, prices)
-      retried = rejected |> recycle() |> get(path) |> launch_site(ref, "yearly")
-      assert ConnectHandoff.launch_destination(retried, ref) == {:checkout, :yearly}
-      assert PaperTiger.Test.requests(method: :post, path: "/v1/checkout/sessions") == []
-    end
-
-    test "healthy subscriptions need no interval, price lookup or new checkout", %{conn: conn} do
-      for status <- ["active", "trialing"] do
-        scope = BillingFixtures.scope_with_subscription_fixture(status)
-        {shown, ref, _path} = assistant_site_form(conn, scope.user)
-        form = launch_form(shown)
-        assert LazyHTML.attribute(form, "target") == []
-        assert LazyHTML.text(form) =~ "No checkout is needed"
-        refute shown.resp_body =~ "Choose billing interval"
-        launched = launch_site(shown, ref, nil)
-        assert html_response(launched, 200) =~ ~s(id="wordpress-launch")
-        assert ConnectHandoff.launch_destination(launched, ref) == :assistant
-      end
-
-      assert PaperTiger.Test.requests(method: :get, path: "/v1/prices/price_monthly_test") == []
-      assert PaperTiger.Test.requests(method: :post, path: "/v1/checkout/sessions") == []
-    end
-
-    test "standalone, inactive, and existing-site accounts stay on the standard path", %{
-      conn: conn
-    } do
-      standalone = conn |> log_in_user(Accounts.user_fixture()) |> get("/wordpress/connect")
-      inactive = BillingFixtures.scope_with_blocked_access_fixture()
-      {control, ref, _path} = assistant_site_form(conn, inactive.user)
-
-      for shown <- [standalone, control] do
-        assert LazyHTML.attribute(launch_form(shown), "target") == ["_blank"]
-        refute shown.resp_body =~ "Choose billing interval"
-      end
-
-      assert ConnectHandoff.launch_destination(launch_site(control, ref, "yearly"), ref) ==
-               :standard
-
-      user = Accounts.user_fixture()
-      insert_site(user, "https://existing.example/wp-json/frontman/v1/tools")
-      {existing, ref, _path} = assistant_site_form(conn, user)
-      assert existing.resp_body =~ ~s(id="checkout-plan")
-      launched = launch_site(existing, ref, "yearly")
-      assert ConnectHandoff.launch_destination(launched, ref) == :standard
-      assert PaperTiger.Test.requests(method: :post, path: "/v1/checkout/sessions") == []
-    end
-
-    test "launch choices do not carry across attempts or account switches, and can be cleared alone",
-         %{conn: conn} do
-      {shown, ref, _path} = assistant_site_form(conn, Accounts.user_fixture())
-      launched = launch_site(shown, ref, "yearly")
-      assert ConnectHandoff.launch_destination(launched, ref) == {:checkout, :yearly}
-
-      cleared =
-        build_conn()
-        |> init_test_session(get_session(launched))
-        |> assign(:current_scope, launched.assigns.current_scope)
-        |> ConnectHandoff.finish_return(get_session(launched, :connect_handoff))
-
-      assert ConnectHandoff.launch_destination(cleared, ref) == :standard
-      assert ConnectHandoff.intended_site(cleared, ref) == "https://studio.example"
-
-      assert get_session(cleared, :connect_handoff)["launch"].marker ==
-               get_session(launched, :connect_handoff)["launch"].marker
-
-      next = launched |> recycle() |> get("/auth/mcp/workos?external_auth_id=next")
-      assert ConnectHandoff.launch_destination(next, ref) == :standard
-
-      assert ConnectHandoff.launch_destination(next, get_session(next, :connect_handoff)["ref"]) ==
-               :standard
-
-      switched = launched |> recycle() |> post("/auth/mcp/workos/switch-account", ref: ref)
-      assert ConnectHandoff.launch_destination(switched, ref) == :standard
-      refute get_session(switched, :connect_handoff)["launch"]
-    end
-  end
-
-  defp assistant_site_form(conn, user) do
-    started =
-      conn |> recycle() |> log_in_user(user) |> get("/auth/mcp/workos?external_auth_id=setup")
-
-    path = redirected_to(started)
-    {started |> recycle() |> get(path), get_session(started, :connect_handoff)["ref"], path}
-  end
-
-  defp launch_form(conn) do
-    conn
-    |> html_response(200)
-    |> LazyHTML.from_document()
-    |> LazyHTML.query("#connect-site-launch")
-  end
-
-  defp launch_site(conn, ref, interval) do
-    params = %{ref: ref, site_url: "https://studio.example", setup_action: "install"}
-    params = if interval, do: Map.put(params, :interval, interval), else: params
-    conn |> recycle() |> post("/wordpress/connect/launch", params)
   end
 
   defp insert_site(user, catalog) do

@@ -124,7 +124,6 @@ testAsync(
       t
       ->expect(await docs->getAttribute("href"))
       ->Expect.toEqual(Null.make(guide ++ "#2-connect-your-assistant"))
-      // Observe the native navigation without allowing any traffic to the docs site.
       let (visit, ()) = await Promise.all2((editor->waitForRequest(guide ++ "**"), docs->click))
       t->expect(visit->navigationRequest)->Expect.toBe(true)
 

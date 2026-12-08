@@ -6,7 +6,6 @@ frontman_runtime_assert( 1 === preg_match( '~^https://127\.0\.0\.1:\d+$~D', $cli
 frontman_runtime_assert( 1 === preg_match( '~^https://localhost:\d+$~D', $client['api'] ), 'Frontman must have its own loopback cookie host.' );
 update_option( 'siteurl', $client['origin'] );
 update_option( 'home', $client['origin'] );
-// Fresh activations start enabled. The preauthenticated recovery case starts opted out.
 update_option( 'frontman_mcp_enabled', isset( $client['hosted_session'] ) );
 $user_id = get_user_by( 'login', 'admin' )->ID;
 $expiry = time() + HOUR_IN_SECONDS;

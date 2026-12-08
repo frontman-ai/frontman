@@ -60,7 +60,6 @@ class Frontman_UI {
 		$network_plugins = is_multisite() ? (array) get_site_option( 'active_sitewide_plugins', [] ) : [];
 		$network_active = isset( $network_plugins[ plugin_basename( FRONTMAN_PLUGIN_FILE ) ] );
 		if ( ! current_user_can( 'manage_options' )
-			|| ( $_GET['page'] ?? '' ) === Frontman_Assistant_Setup::PAGE
 			|| get_user_option( 'frontman_welcome_dismissed' )
 			|| ( ! get_option( 'frontman_welcome_activated' ) && ! ( $network_active && get_site_option( 'frontman_welcome_activated' ) ) )
 		) {
@@ -69,11 +68,9 @@ class Frontman_UI {
 		?>
 		<div class="notice notice-info">
 			<h2><?php esc_html_e( 'Frontman is active. Start here.', 'frontman-agentic-ai-editor' ); ?></h2>
-			<p><?php esc_html_e( 'If you started in your AI assistant, choose Continue assistant setup. Your assistant supplies the model; Frontman does not need a separate provider key.', 'frontman-agentic-ai-editor' ); ?></p>
-			<p><?php esc_html_e( 'To use the editor, choose Open Frontman and connect a supported AI provider. Separate provider charges may apply.', 'frontman-agentic-ai-editor' ); ?></p>
+			<p><?php esc_html_e( 'Choose Open Frontman and sign in to link this site. If you started setup in Frontman, use the same account. Your assistant supplies the model. To edit in Frontman, connect a supported AI provider; separate provider charges may apply.', 'frontman-agentic-ai-editor' ); ?></p>
 			<p><?php esc_html_e( 'Frontman can change your live site. Make a current backup and use staging for higher-risk changes.', 'frontman-agentic-ai-editor' ); ?></p>
 			<p><a class="button button-primary" href="<?php echo esc_url( self::url( '/frontman' ) ); ?>"><?php esc_html_e( 'Open Frontman', 'frontman-agentic-ai-editor' ); ?></a></p>
-			<?php Frontman_Assistant_Setup::resume_form(); ?>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="frontman_dismiss_welcome">
 				<?php wp_nonce_field( 'frontman_dismiss_welcome' ); ?>
@@ -96,7 +93,7 @@ class Frontman_UI {
 	public function plugin_action_links( array $links ): array {
 		if ( current_user_can( 'manage_options' ) ) {
 			array_unshift( $links, '<a href="' . esc_url( self::url( '/frontman' ) ) . '">' . esc_html__( 'Open Frontman', 'frontman-agentic-ai-editor' ) . '</a>' );
-			$links[] = '<a href="' . esc_url( Frontman_Assistant_Setup::page_url() ) . '">' . esc_html__( 'Continue assistant setup', 'frontman-agentic-ai-editor' ) . '</a>';
+			$links[] = '<a href="' . esc_url( add_query_arg( 'frontman_intent', 'assistant', self::url( '/frontman' ) ) ) . '">' . esc_html__( 'Connect AI assistant', 'frontman-agentic-ai-editor' ) . '</a>';
 		}
 		return $links;
 	}
@@ -200,7 +197,7 @@ class Frontman_UI {
 	 */
 	public function render_page( ?string $preview_path = null ): void {
 		$logo_url    = FRONTMAN_PLUGIN_URL . 'assets/frontman-logo.svg';
-		$host        = self::host();
+		$host        = defined( 'FRONTMAN_HOST' ) ? FRONTMAN_HOST : 'api.frontman.sh';
 		$base_js_url = defined( 'FRONTMAN_CLIENT_URL' ) ? FRONTMAN_CLIENT_URL : 'https://app.frontman.sh/frontman.es.js';
 		$client_css  = defined( 'FRONTMAN_CLIENT_CSS' ) ? FRONTMAN_CLIENT_CSS : 'https://app.frontman.sh/frontman.css';
 
@@ -264,13 +261,6 @@ class Frontman_UI {
 </body>
 </html>
 		<?php
-	}
-
-	/**
-	 * Frontman authority (host and optional port) configured by the site operator.
-	 */
-	public static function host(): string {
-		return defined( 'FRONTMAN_HOST' ) ? FRONTMAN_HOST : 'api.frontman.sh';
 	}
 
 	/**

@@ -227,6 +227,10 @@ testAsync(
         await page->locator("[aria-label='Settings']")->click
         await page->locator("button:has-text('General')")->click
       }
+      await page->goto(origin ++ "/index.php/frontman?frontman_intent=assistant")
+      await page->locator("[aria-label='WordPress assistant connection']")->waitFor
+      await page->locator("button:has-text('Enable MCP and connect')")->waitFor
+      t->expect(await page->locator("input[type='password']")->count)->Expect.toBe(0)
       let response = page->waitForResponse("**/frontman/mcp/connect")
       await page->locator("button:has-text('Enable MCP and connect')")->click
       let credential = try {
@@ -235,6 +239,9 @@ testAsync(
       | _ => failwith("Invalid private WordPress approval response")
       }
       t->expect(WebAPI.URL.make(~url=credential.catalog_url).origin)->Expect.toBe(origin)
+      await page->locator("p:has-text('Connection saved to your Frontman account')")->waitFor
+      await page->goto(origin ++ "/index.php/frontman")
+      await settings()
       let linked = page->locator("button:text-is('Disable MCP')")
       await linked->waitFor
       await closeSettings()

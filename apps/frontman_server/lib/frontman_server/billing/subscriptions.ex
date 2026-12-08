@@ -36,8 +36,15 @@ defmodule FrontmanServer.Billing.Subscriptions do
     |> Kernel.not()
   end
 
-  def checkout_eligible?(:none), do: true
-  def checkout_eligible?({_access, status}), do: status not in ["trialing", "active", "past_due"]
+  def checkout_eligible?(%Scope{} = scope) do
+    case current(scope) do
+      %Subscription{status: status} when status in ["trialing", "active", "past_due"] ->
+        false
+
+      _subscription ->
+        true
+    end
+  end
 
   def upsert_subscription(%Scope{} = scope, %Customer{id: id, user_id: user_id}, attrs) do
     ^user_id = Scope.user_id(scope)

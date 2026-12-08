@@ -28,16 +28,6 @@ defmodule FrontmanServerWeb.Plugs.SupportQuestionBody do
 
   @impl Plug
   def call(%{method: "POST", path_info: ["api", "support", "questions"]} = conn, options) do
-    bounded_json(conn, options)
-  end
-
-  def call(%{method: "POST", path_info: ["api", "wordpress", "setup", _]} = conn, options) do
-    bounded_json(conn, options)
-  end
-
-  def call(conn, _options), do: conn
-
-  defp bounded_json(conn, options) do
     case get_req_header(conn, "content-type") do
       [content_type] ->
         case Utils.media_type(content_type) do
@@ -50,6 +40,8 @@ defmodule FrontmanServerWeb.Plugs.SupportQuestionBody do
     end
   end
 
+  def call(conn, _options), do: conn
+
   def read_body(conn, options) do
     case Plug.Conn.read_body(conn, options) do
       {:ok, body, conn} when byte_size(body) > @limit -> {:more, body, conn}
@@ -59,20 +51,10 @@ defmodule FrontmanServerWeb.Plugs.SupportQuestionBody do
 
   def scrub_params(%{path_info: ["api", "support", "questions"]}), do: %{}
   def scrub_params(%{path_info: ["auth", "mcp", "workos" | _]}), do: %{}
-
-  def scrub_params(%{path_info: ["wordpress", "connect", action]})
-      when action in ["launch", "resume", "returned"], do: %{}
-
-  def scrub_params(%{path_info: ["api", "wordpress", "setup", _]}), do: %{}
+  def scrub_params(%{path_info: ["wordpress", "connect", "launch"]}), do: %{}
   def scrub_params(conn), do: Sentry.PlugContext.default_body_scrubber(conn)
 
   def scrub_url(%{path_info: ["auth", "mcp", "workos" | _]} = conn),
-    do: Sentry.PlugContext.default_url_scrubber(%{conn | query_string: ""})
-
-  def scrub_url(%{path_info: ["wordpress", "connect", "resume"]} = conn),
-    do: Sentry.PlugContext.default_url_scrubber(%{conn | query_string: ""})
-
-  def scrub_url(%{path_info: ["api", "wordpress", "setup", _]} = conn),
     do: Sentry.PlugContext.default_url_scrubber(%{conn | query_string: ""})
 
   def scrub_url(conn), do: Sentry.PlugContext.default_url_scrubber(conn)

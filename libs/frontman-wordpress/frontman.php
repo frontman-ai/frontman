@@ -32,7 +32,6 @@ require_once FRONTMAN_PLUGIN_DIR . 'includes/class-frontman-sentry.php';
 require_once FRONTMAN_PLUGIN_DIR . 'includes/class-frontman-settings.php';
 require_once FRONTMAN_PLUGIN_DIR . 'includes/class-frontman-router.php';
 require_once FRONTMAN_PLUGIN_DIR . 'includes/class-frontman-ui.php';
-require_once FRONTMAN_PLUGIN_DIR . 'includes/class-frontman-assistant-setup.php';
 
 register_activation_hook( FRONTMAN_PLUGIN_FILE, [ 'Frontman_UI', 'activate' ] );
 
@@ -119,7 +118,6 @@ function frontman_bootstrap(): void {
 
 	$router->register();
 	$ui->register();
-	Frontman_Assistant_Setup::register();
 	Frontman_Settings::register();
 }
 add_action( 'init', 'frontman_init' );

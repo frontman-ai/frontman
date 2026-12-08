@@ -3,60 +3,29 @@ defmodule FrontmanServerWeb.ConnectHandoff do
   import Plug.Conn
 
   def init(opts), do: opts
-  def expires_at(%{"started_at" => started_at}), do: started_at + 900
 
-  def intended_site(conn, ref) when ref in [nil, ""] do
-    user_id = conn.assigns.current_scope.user.id
+  def setup([], _selected, _status), do: {:site, :site_required}
+  def setup(_sites, nil, _status), do: {:site, :site_selection_required}
+  def setup(_sites, _selected, :none), do: {:access, :subscription_required}
+  def setup(_sites, _selected, {:inactive, _}), do: {:access, :subscription_inactive}
+  def setup(_sites, _selected, {:allowed, _}), do: {:return_to_assistant, :none}
+
+  def intended_site(conn, ref) do
+    journey = journey_key(conn, ref)
 
     case get_session(conn, :wordpress_setup_target) do
-      {^user_id, site} -> site
+      {^journey, site} -> site
       _ -> nil
     end
   end
 
-  def intended_site(conn, ref), do: launch(conn, ref)[:installation]
-
-  def put_standalone_target(conn, site),
-    do: put_session(conn, :wordpress_setup_target, {conn.assigns.current_scope.user.id, site})
-
-  def clear_standalone_target(conn), do: delete_session(conn, :wordpress_setup_target)
-
-  def put_launch(conn, ref, site, marker, next) do
-    %{"ref" => ^ref} = pending = get_session(conn, :connect_handoff)
-    launch = %{installation: site, marker: marker, next: next}
-
-    conn
-    |> clear_standalone_target()
-    |> put_session(:connect_handoff, Map.put(pending, "launch", launch))
+  def put_intended_site(conn, ref, site) do
+    put_session(conn, :wordpress_setup_target, {journey_key(conn, ref), site})
   end
 
-  def launch_destination(conn, ref), do: launch(conn, ref)[:next] || :standard
+  def clear_intended_site(conn), do: delete_session(conn, :wordpress_setup_target)
 
-  defp launch(conn, ref) do
-    case pending(conn) do
-      {:ok, %{"ref" => ^ref, "launch" => launch}} -> launch
-      _ -> nil
-    end
-  end
-
-  def launching_tab?(%{body_params: %{"marker" => marker}}, %{marker: expected})
-      when is_binary(marker),
-      do: Plug.Crypto.secure_compare(expected, marker)
-
-  def launching_tab?(_conn, _launch), do: false
-
-  def finish_return(conn, pending),
-    do: put_session(conn, :connect_handoff, put_in(pending, ["launch", :next], :standard))
-
-  def revoke_site_approval(conn) do
-    with %{user: %{id: user_id}} = scope <- conn.assigns[:current_scope],
-         %{"user_id" => ^user_id, "launch" => %{marker: marker}} <-
-           get_session(conn, :connect_handoff) do
-      FrontmanServer.WordPress.revoke_setup_approval(scope, marker)
-    end
-
-    conn
-  end
+  defp journey_key(conn, ref), do: {conn.assigns.current_scope.user.id, ref || ""}
 
   def call(conn, _opts) do
     assistant_connection =
@@ -85,8 +54,8 @@ defmodule FrontmanServerWeb.ConnectHandoff do
     case get_session(conn, :connect_handoff) do
       %{"user_id" => ^user_id, "ref" => ref, "started_at" => started_at} = pending
       when is_binary(ref) and is_integer(started_at) ->
-        now = System.system_time(:second)
-        if now in started_at..expires_at(pending), do: {:ok, pending}, else: :error
+        age = System.system_time(:second) - started_at
+        if age >= 0 and age <= 900, do: {:ok, pending}, else: :error
 
       _ ->
         :error

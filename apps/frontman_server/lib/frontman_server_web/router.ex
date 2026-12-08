@@ -113,10 +113,6 @@ defmodule FrontmanServerWeb.Router do
 
     get("/wordpress/connect", ConnectHandoffController, :setup)
     post("/wordpress/connect/launch", ConnectHandoffController, :launch, log: false)
-    get("/wordpress/connect/resume", WordPressApprovalController, :resume, log: false)
-    post("/wordpress/connect/resume", WordPressApprovalController, :authorize, log: false)
-    get("/wordpress/connect/returned", ConnectHandoffController, :returned, log: false)
-    post("/wordpress/connect/returned", ConnectHandoffController, :continue_return, log: false)
     post("/wordpress/connect/site", ConnectHandoffController, :select_site, log: false)
     get("/wordpress/connect/status", ConnectHandoffController, :status, log: false)
     post("/wordpress/connect/checkout", ConnectHandoffController, :checkout, log: false)
@@ -137,8 +133,6 @@ defmodule FrontmanServerWeb.Router do
     get("/integrations/latest-versions", IntegrationsController, :latest_versions)
     post("/stripe/webhook", StripeWebhookController, :create)
     post("/support/questions", SupportQuestionController, :create, log: false)
-    post("/wordpress/setup/inspect", WordPressApprovalController, :details, log: false)
-    post("/wordpress/setup/approve", WordPressApprovalController, :approve, log: false)
   end
 
   scope "/api", FrontmanServerWeb do

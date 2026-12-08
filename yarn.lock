@@ -2652,7 +2652,6 @@ __metadata:
   resolution: "@frontman/frontman-server-assets@workspace:apps/frontman_server/assets"
   dependencies:
     "@frontman-ai/frontman-client": "workspace:*"
-    esbuild: "npm:^0.28.1"
   languageName: unknown
   linkType: soft
 
