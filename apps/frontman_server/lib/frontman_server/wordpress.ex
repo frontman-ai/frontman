@@ -16,28 +16,16 @@ defmodule FrontmanServer.WordPress do
     Enum.map(owned_site_rows(scope), &site_summary/1)
   end
 
-  def list_setup_sites(%Scope{} = scope, nil), do: list_sites(scope)
-
-  def list_setup_sites(%Scope{} = scope, intended_base) do
+  def find_connected_site(%Scope{} = scope, canonical_address)
+      when is_binary(canonical_address) do
     sites = owned_site_rows(scope)
 
-    # Repeat saves for one installation must not create another setup choice.
-    case Enum.find(sites, &Installation.matches_catalog?(intended_base, &1.catalog_url)) do
-      nil -> []
-      site -> [site_summary(site)]
+    # Rows are ordered by ID so duplicate saves resolve to the same connection.
+    case Enum.find(sites, &Installation.matches_catalog?(canonical_address, &1.catalog_url)) do
+      nil -> nil
+      site -> site_summary(site)
     end
   end
-
-  def setup_launch(input, action) when action in ["install", "open"] do
-    case Installation.from_input(input) do
-      {:ok, base} -> {:ok, base, Installation.dashboard_url(base, action)}
-      :error -> :error
-    end
-  end
-
-  def setup_launch(_input, _action), do: :error
-
-  defdelegate installation_base(url), to: Installation, as: :site_base
 
   def catalog(%Scope{} = scope, site_id, timeout) when timeout > 0 do
     request_site(scope, site_id, :get, nil, timeout)
@@ -152,7 +140,7 @@ defmodule FrontmanServer.WordPress do
 
   def connect(%Scope{}, _params), do: {:error, :connection_failed}
 
-  def connected?(%Scope{} = scope, catalog_url) when is_binary(catalog_url) do
+  def catalog_connected?(%Scope{} = scope, catalog_url) when is_binary(catalog_url) do
     scope |> Scope.user_id() |> Connection.owned_catalog(catalog_url) |> Repo.exists?()
   end
 
