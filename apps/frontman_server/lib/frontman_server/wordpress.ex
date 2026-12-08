@@ -16,28 +16,27 @@ defmodule FrontmanServer.WordPress do
     Enum.map(owned_site_rows(scope), &site_summary/1)
   end
 
-  def list_setup_sites(%Scope{} = scope, nil), do: list_sites(scope)
-
-  def list_setup_sites(%Scope{} = scope, intended_base) do
-    sites = owned_site_rows(scope)
-
-    # Repeat saves for one installation must not create another setup choice.
-    case Enum.find(sites, &Installation.matches_catalog?(intended_base, &1.catalog_url)) do
-      nil -> []
-      site -> [site_summary(site)]
+  def find_connected_site(%Scope{} = scope, installation) when is_binary(installation) do
+    case connection_status_for_installation(scope, installation) do
+      {:connected, site} -> site
+      :installation_not_connected -> nil
+      :no_connected_sites -> nil
     end
   end
 
-  def setup_launch(input, action) when action in ["install", "open"] do
-    case Installation.from_input(input) do
-      {:ok, base} -> {:ok, base, Installation.dashboard_url(base, action)}
-      :error -> :error
+  def connection_status_for_installation(%Scope{} = scope, installation)
+      when is_binary(installation) do
+    case owned_site_rows(scope) do
+      [] ->
+        :no_connected_sites
+
+      sites ->
+        case Enum.find(sites, &Installation.matches_catalog?(installation, &1.catalog_url)) do
+          nil -> :installation_not_connected
+          site -> {:connected, site_summary(site)}
+        end
     end
   end
-
-  def setup_launch(_input, _action), do: :error
-
-  defdelegate installation_base(url), to: Installation, as: :site_base
 
   @doc """
   Exchanges a signed-in, CSRF-checked handoff attempt for an opaque WP approval request.
@@ -65,18 +64,12 @@ defmodule FrontmanServer.WordPress do
 
   def inspect_setup_approval(request, site, verifier) do
     with {:ok, approval} <- SetupApproval.authenticate(request, site, verifier) do
-      details = %{email: approval.user.email, status: SetupApproval.status(approval)}
-
-      case approval.continuation do
-        interval when interval in ["monthly", "yearly"] ->
-          {:ok, Map.put(details, :continuation, "checkout")}
-
-        state when state in ["assistant", "returned"] ->
-          {:ok, Map.put(details, :continuation, "assistant")}
-
-        nil ->
-          {:ok, details}
-      end
+      {:ok,
+       %{
+         email: approval.user.email,
+         status: SetupApproval.status(approval),
+         continuation: approval.continuation
+       }}
     end
   end
 
@@ -205,7 +198,7 @@ defmodule FrontmanServer.WordPress do
     end
   end
 
-  def connected?(%Scope{} = scope, catalog_url) when is_binary(catalog_url) do
+  def catalog_connected?(%Scope{} = scope, catalog_url) when is_binary(catalog_url) do
     scope |> Scope.user_id() |> Connection.owned_catalog(catalog_url) |> Repo.exists?()
   end
 

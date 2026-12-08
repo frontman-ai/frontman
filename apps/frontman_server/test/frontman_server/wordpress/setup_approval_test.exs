@@ -41,7 +41,7 @@ defmodule FrontmanServer.WordPress.SetupApprovalTest do
 
   test "inspection and approval require the verifier, live request and exact installation" do
     g = grant_fixture(user_fixture())
-    expected = {:ok, %{email: g.scope.user.email, status: :pending}}
+    expected = {:ok, %{email: g.scope.user.email, status: :pending, continuation: nil}}
     assert WordPress.inspect_setup_approval(g.request, @site <> "/", g.verifier) == expected
 
     for {request, site, verifier} <- [
@@ -89,7 +89,7 @@ defmodule FrontmanServer.WordPress.SetupApprovalTest do
     g.row |> change(continuation: "yearly") |> Repo.update!()
     claim = &WordPress.consume_setup_return/4
 
-    assert {:ok, %{status: :pending, continuation: "checkout"}} =
+    assert {:ok, %{status: :pending, continuation: "yearly"}} =
              WordPress.inspect_setup_approval(g.request, @site, g.verifier)
 
     assert claim.(g.scope, g.attempt, @site, "yearly") == @invalid
@@ -107,8 +107,7 @@ defmodule FrontmanServer.WordPress.SetupApprovalTest do
     assert claim.(g.scope, g.attempt, @site, "yearly") == :ok
     assert claim.(g.scope, g.attempt, @site, "yearly") == @invalid
 
-    # Back in the WordPress page still offers a way forward, never another automatic checkout.
-    assert {:ok, %{status: :approved, continuation: "assistant"}} =
+    assert {:ok, %{status: :approved, continuation: "returned"}} =
              WordPress.inspect_setup_approval(g.request, @site, g.verifier)
   end
 

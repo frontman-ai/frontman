@@ -91,6 +91,48 @@ defmodule FrontmanServerWeb.WordPressApprovalControllerTest do
     end
   end
 
+  test "inspection translates the stored return choice for the plugin", %{conn: conn} do
+    user = Accounts.user_fixture()
+    site = "https://studio.example/blog"
+    secret = fn -> Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false) end
+    verifier = secret.()
+
+    for {stored, hint} <- [
+          {nil, nil},
+          {"monthly", "checkout"},
+          {"yearly", "checkout"},
+          {"assistant", "assistant"},
+          {"returned", "assistant"}
+        ] do
+      request = secret.()
+
+      FrontmanServer.Repo.insert!(%FrontmanServer.WordPress.SetupApproval{
+        attempt_hash: :crypto.strong_rand_bytes(32),
+        user_id: user.id,
+        site: site,
+        request_hash: :crypto.hash(:sha256, request),
+        challenge: :crypto.hash(:sha256, verifier),
+        expires_at: System.system_time(:second) + 600,
+        continuation: stored
+      })
+
+      response =
+        conn
+        |> recycle()
+        |> put_req_header("content-type", "application/json")
+        |> post("/api/wordpress/setup/inspect", %{
+          request: request,
+          site_url: site,
+          verifier: verifier
+        })
+        |> json_response(200)
+
+      if hint,
+        do: assert(response["continuation"] == hint),
+        else: refute(Map.has_key?(response, "continuation"))
+    end
+  end
+
   test "WordPress requests require JSON proof, not a browser session or query parameters", %{
     conn: conn
   } do

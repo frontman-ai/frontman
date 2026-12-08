@@ -7,8 +7,8 @@ defmodule FrontmanServer.WordPressTest do
   alias FrontmanServer.WordPress
   alias FrontmanServer.WordPress.Connection
 
-  describe "list_setup_sites/2" do
-    test "without an intended base it returns the same owned sites as MCP discovery" do
+  describe "connected sites" do
+    test "lists owned sites including legacy catalog URLs" do
       owner = user_fixture()
       scope = Scope.for_user(owner)
       legacy = insert_site(owner, "https://legacy.example/tools")
@@ -22,7 +22,6 @@ defmodule FrontmanServer.WordPressTest do
         )
 
       assert WordPress.list_sites(scope) == expected
-      assert WordPress.list_setup_sites(scope, nil) == expected
     end
 
     test "requires an owned exact match and picks the lowest connection ID for duplicate saves" do
@@ -30,36 +29,27 @@ defmodule FrontmanServer.WordPressTest do
       scope = Scope.for_user(owner)
       base = "https://studio.example/blog"
       catalog_url = base <> "/wp-json/frontman/v1/tools"
-      insert_site(owner, "https://studio.example/blog-archive/wp-json/frontman/v1/tools")
       insert_site(user_fixture(), catalog_url)
 
-      assert WordPress.list_setup_sites(scope, base) == []
+      assert WordPress.list_sites(scope) == []
+      assert WordPress.connection_status_for_installation(scope, base) == :no_connected_sites
+      assert WordPress.find_connected_site(scope, base) == nil
+
+      insert_site(owner, "https://studio.example/blog-archive/wp-json/frontman/v1/tools")
+
+      assert WordPress.connection_status_for_installation(scope, base) ==
+               :installation_not_connected
+
+      assert WordPress.find_connected_site(scope, base) == nil
 
       first = insert_site(owner, catalog_url)
       second = insert_site(owner, catalog_url)
 
-      assert WordPress.list_setup_sites(scope, base) == [
-               %{id: min(first.id, second.id), label: "studio.example"}
-             ]
-
+      expected = %{id: min(first.id, second.id), label: "studio.example"}
+      assert WordPress.connection_status_for_installation(scope, base) == {:connected, expected}
+      assert WordPress.find_connected_site(scope, base) == expected
       assert length(WordPress.list_sites(scope)) == 3
     end
-  end
-
-  test "setup_launch/2 builds the selected dashboard URL from the canonical installation" do
-    base = "https://studio.example/blog"
-    input = base <> "/wp-admin/"
-
-    assert WordPress.setup_launch(input, "open") ==
-             {:ok, base, base <> "/wp-admin/admin.php?page=frontman&frontman_intent=assistant"}
-
-    plugin = "tab=plugin-information&plugin=frontman-agentic-ai-editor"
-
-    assert WordPress.setup_launch(input, "install") ==
-             {:ok, base, base <> "/wp-admin/plugin-install.php?" <> plugin}
-
-    assert WordPress.setup_launch(input, "unknown") == :error
-    assert WordPress.setup_launch("not a URL", "install") == :error
   end
 
   defp insert_site(user, catalog_url) do

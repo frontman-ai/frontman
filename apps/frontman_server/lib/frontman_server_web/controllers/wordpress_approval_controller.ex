@@ -49,7 +49,7 @@ defmodule FrontmanServerWeb.WordPressApprovalController do
         _
       ) do
     case WordPress.inspect_setup_approval(request, site, proof) do
-      {:ok, details} -> json(conn, details)
+      {:ok, details} -> json(conn, plugin_details(details))
       _ -> denied(conn)
     end
   end
@@ -77,9 +77,17 @@ defmodule FrontmanServerWeb.WordPressApprovalController do
 
   def approve(conn, _), do: denied(conn)
 
+  defp plugin_details(%{continuation: nil} = details), do: Map.delete(details, :continuation)
+
+  defp plugin_details(%{continuation: interval} = details) when interval in ["monthly", "yearly"],
+    do: %{details | continuation: "checkout"}
+
+  defp plugin_details(%{continuation: state} = details) when state in ["assistant", "returned"],
+    do: %{details | continuation: "assistant"}
+
   defp matching_launch(conn, site) when is_binary(site) do
     with {:ok, pending} <- ConnectHandoff.pending(conn),
-         {:ok, installation} <- WordPress.installation_base(site),
+         {:ok, installation} <- WordPress.Installation.site_base(site),
          ^installation <- ConnectHandoff.intended_site(conn, pending["ref"]) do
       {:ok, pending, installation}
     else
