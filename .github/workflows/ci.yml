@@ -656,6 +656,7 @@ jobs:
     runs-on: self-hosted
     env:
       MISE_AUTO_INSTALL: "false"
+      CI_POSTGRES_NAME: frontman-postgres-${{ github.run_id }}-${{ github.run_attempt }}
     permissions:
       actions: read
       contents: read
@@ -670,16 +671,17 @@ jobs:
 
       - name: Start PostgreSQL
         run: |
-          container_name="frontman-postgres-${{ github.run_id }}"
-          docker rm --force "$container_name" 2>/dev/null || true
+          # Label the data volume so the host can reclaim it if CI is interrupted.
+          docker volume create --label dev.frontman.ci.postgres=true "$CI_POSTGRES_NAME"
           docker run --detach --rm \
-            --name "$container_name" \
+            --name "$CI_POSTGRES_NAME" \
+            --mount "type=volume,source=$CI_POSTGRES_NAME,target=/var/lib/postgresql/data" \
             --network "container:$(hostname)" \
             --env POSTGRES_USER=postgres \
             --env POSTGRES_PASSWORD=postgres \
             --env POSTGRES_DB=postgres \
             postgres:16
-          timeout 60 bash -c "until docker exec '$container_name' pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done"
+          timeout 60 bash -c 'until docker exec "$CI_POSTGRES_NAME" pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
 
       - name: Install native build dependencies
         run: |
@@ -777,7 +779,9 @@ jobs:
 
       - name: Stop PostgreSQL
         if: always()
-        run: docker rm --force "frontman-postgres-${{ github.run_id }}" 2>/dev/null || true
+        run: |
+          docker rm --force "$CI_POSTGRES_NAME" 2>/dev/null || true
+          docker volume rm "$CI_POSTGRES_NAME" 2>/dev/null || true
 
   lint-frontman-server:
     name: Lint frontman-server
