@@ -15,7 +15,7 @@ let defaultState: state = {
   wordPressConnectionRequestId: 0,
   wordPressPendingMutation: None,
   wordPressCredentialWarning: false,
-  wordPressAssistantSetupSelected: false,
+  wordPressSignInLink: NoSignInLink,
   wordPressAssistantArrival: false,
   userProfile: None,
   settingsModalTab: None,

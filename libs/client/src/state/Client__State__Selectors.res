@@ -19,6 +19,12 @@ let getSessionError = (state: state) =>
   state.connection->Option.flatMap(Connection.Selectors.getSessionError)
 let getAuthRedirectUrl = (state: state) =>
   state.connection->Option.flatMap(Connection.Selectors.getAuthRedirectUrl)
+let wordPressSignInSignal = (state: state) =>
+  switch state.connection {
+  | Some({connection: Ok(Some({phase: WaitingForAuthentication(_) | Authenticating(_), lifetimeAbortController}))}) =>
+    Some(lifetimeAbortController.signal)
+  | _ => None
+  }
 let getConnectionStatus = (state: state) =>
   state.connection->Option.mapOr(
     Connection.Selectors.Disconnected,
@@ -258,17 +264,20 @@ let providerSetupRequired = (state: state): bool => {
   }
 }
 
-let providerSetupPromptRequired = (state: state, framework: Client__RuntimeConfig.frameworkId) =>
-  switch framework {
-  | Wordpress =>
-    switch (state.wordPressAssistantSetupSelected, state.wordPressConnectionStatus) {
-    | (true, _)
+let wordPressSetupPromptEligible = (state: state) =>
+  !state.wordPressAssistantArrival &&
+    switch (state.wordPressSignInLink, state.wordPressConnectionStatus) {
+    | (SignInLinkFailed(_) | SignInLinkPending(_), _) => false
+    | (SiteLinkedAtSignIn, WordPressLinked({enabled: true}))
+    | (_, WordPressUnlinked(_) | WordPressLinking | WordPressConnectionFailed(_)) => true
     | (
       _,
       WordPressNotChecked | WordPressChecking | WordPressLinked(_) | WordPressUpdatingAccess(_),
     ) => false
-    | (false, WordPressUnlinked(_) | WordPressLinking | WordPressConnectionFailed(_)) =>
-      providerSetupRequired(state)
     }
+
+let providerSetupPromptRequired = (state: state, framework: Client__RuntimeConfig.frameworkId) =>
+  switch framework {
+  | Wordpress => wordPressSetupPromptEligible(state) && providerSetupRequired(state)
   | Nextjs | Vite | Astro => providerSetupRequired(state)
   }

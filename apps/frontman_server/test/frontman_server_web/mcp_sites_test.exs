@@ -591,6 +591,7 @@ defmodule FrontmanServerWeb.MCPSitesTest do
   } do
     user = AccountsFixtures.user_fixture(%{email: "site-owner@example.test"})
     scope = Scope.for_user(user)
+    BillingFixtures.subscription_for_scope_fixture(scope)
     {login, _stored_token} = AccountsFixtures.generate_user_magic_link_token(user)
     signed_in = post(conn, ~p"/users/log-in", %{"user" => %{"token" => login}})
     %{value: session} = Map.fetch!(signed_in.resp_cookies, "_frontman_server_key")
@@ -601,8 +602,10 @@ defmodule FrontmanServerWeb.MCPSitesTest do
     passwords = wordpress_password_ids()
     assert WordPress.list_sites(scope) == []
     run_wordpress_browser(api, "Client__WordPressHandoffIsolation")
-    assert WordPress.list_sites(scope) == []
-    assert wordpress_password_ids() == passwords
+    assert [%{label: "127.0.0.1"}] = WordPress.list_sites(scope)
+    remaining = wordpress_password_ids()
+    assert [_new_password] = remaining -- passwords
+    assert passwords -- remaining == []
   end
 
   defp wordpress_origin do

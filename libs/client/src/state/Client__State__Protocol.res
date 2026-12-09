@@ -13,7 +13,8 @@ type apiKeyProvider = OpenRouter | Anthropic | Fireworks | Nvidia
 
 type pendingPlanHandoff = {taskId: string, executorAgentId: string}
 
-type wordPressOperation = CheckConnection | ApproveConnection | UpdateAccess(bool)
+type signInSession = {matchesToken: string => bool, signal: WebAPI.EventTypes.abortSignal}
+type wordPressOperation = CheckConnection | ApproveConnection | UpdateAccess(bool) | LinkAtSignIn(signInSession)
 type wordPressConnection = {connected: bool, enabled: bool}
 type wordPressError = WordPressRequestFailed(string) | WordPressAuthRequired
 
@@ -29,8 +30,8 @@ type rec action =
   | InitializeConnection(Connection.config)
   | WordPressAuthenticationRequired(option<string>)
   | ReloadAfterWordPressLogin
-  | OpenWordPressAssistantSetup
   | StartWordPressAssistantArrival
+  | WordPressSignedIn(signInSession)
   | OpenFrontmanEditor(string)
   | ConnectWordPress
   | FetchWordPressConnection

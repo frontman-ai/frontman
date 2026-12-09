@@ -9,9 +9,7 @@ let renderSetup = (~assistant=false) =>
     <Client__ProviderSetupModal
       open_=true
       onOpenSettings={() => Client__State.Actions.openSettingsModalOnProviders()}
-      onConnectAssistant=?{assistant
-        ? Some(Client__State.Actions.openWordPressAssistantSetup)
-        : None}
+      showAgentGuide=assistant
     />,
   )
 
@@ -34,7 +32,7 @@ testAsync("provider setup opens Providers", async t => {
 })
 
 testAsync(
-  "WordPress assistant setup explains requirements and opens General without provider setup",
+  "WordPress chooser links to the multi-agent guide and explains access requirements",
   async t => {
     await page->viewport(1280, 720)
     force(Initialization.defaultState)
@@ -59,17 +57,17 @@ testAsync(
     ->expect(colorOf(".frontman-onboarding section").backgroundColor)
     ->Expect.toBe("rgb(15, 23, 42)")
     t
-    ->expect(colorOf(".frontman-onboarding button").backgroundColor)
+    ->expect(colorOf(".frontman-onboarding a").backgroundColor)
     ->Expect.toBe("rgb(136, 71, 217)")
-    t->expect(colorOf(".frontman-onboarding button").color)->Expect.toBe("rgb(248, 250, 252)")
+    t->expect(colorOf(".frontman-onboarding a").color)->Expect.toBe("rgb(248, 250, 252)")
     let _ = await page->screenshot({path: "node_modules/.cache/frontman-onboarding-brand.png"})
-    await page->getByRole("button", {name: "Connect your agent"})->click
-    await waitFor(() => {
-      let state = StateStore.getState(Client__State__Store.store)
-      t->expect(state.settingsModalTab)->Expect.toEqual(Some(General))
-      t->expect(state.wordPressAssistantSetupSelected)->Expect.toBe(true)
-      t->expect(state.configOptions)->Expect.toEqual(None)
-    })
+    let guide = query(".frontman-onboarding a")->Option.getOrThrow
+    t
+    ->expect(guide->Element.asNode->Node.textContent->Null.getOrThrow)
+    ->Expect.toBe("Connect your agent")
+    t->expect(guide->Element.getAttribute("href")->Null.getOrThrow)->Expect.toBe(
+      "https://frontman.sh/docs/wordpress/connect-agent/#2-connect-your-assistant",
+    )
     let text = DomGlobal.document.body->HTMLElement.asElement->Element.asNode
     let text = text.textContent->Null.getOrThrow
     t
@@ -79,13 +77,6 @@ testAsync(
     t->expect(text->String.includes("active paid Frontman subscription"))->Expect.toBe(false)
     t->expect(text->String.includes("WordPress administrator access"))->Expect.toBe(true)
     t->expect(text->String.includes("Use the same Frontman account"))->Expect.toBe(true)
-
-    Client__State.Actions.closeSettingsModal()
-    let state = StateStore.getState(Client__State__Store.store)
-    t->expect(state.settingsModalTab)->Expect.toEqual(None)
-    t
-    ->expect(Client__State__Selectors.providerSetupPromptRequired(state, Wordpress))
-    ->Expect.toBe(false)
   },
 )
 
@@ -97,6 +88,5 @@ testAsync("WordPress editor setup still opens Providers", async t => {
   await waitFor(() => {
     let state = StateStore.getState(Client__State__Store.store)
     t->expect(state.settingsModalTab)->Expect.toEqual(Some(Providers))
-    t->expect(state.wordPressAssistantSetupSelected)->Expect.toBe(false)
   })
 })
