@@ -148,7 +148,7 @@ build:
 release: export MIX_ENV := prod
 release:
 	mix deps.get --only prod
-	mix deps.compile
+	mix deps.compile --force
 	mix tailwind.install --if-missing
 	mix esbuild.install --if-missing
 	mix compile --warnings-as-errors --all-warnings
