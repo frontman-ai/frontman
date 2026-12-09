@@ -1,5 +1,15 @@
 # @frontman-ai/astro
 
+## 3.1.4
+
+### Patch Changes
+
+- [#2182](https://github.com/frontman-ai/frontman/pull/2182) [`103698e`](https://github.com/frontman-ai/frontman/commit/103698e5ea6bd7b0861792a460e3cd44087fc008) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Restore component props capture in Astro 7.4.10. Wrap the renderer exports instead of rewriting Astro's rendering implementation.
+
+- [#2306](https://github.com/frontman-ai/frontman/pull/2306) [`b7f06b7`](https://github.com/frontman-ai/frontman/commit/b7f06b791b3981f00b9f8ca10ad69172ea0a061c) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Update Lighthouse to remove its legacy WebSocket dependency and allow newer Puppeteer security fixes. Update the Next.js Sentry dependency to use a newer glob version.
+
+- [#2336](https://github.com/frontman-ai/frontman/pull/2336) [`75c374c`](https://github.com/frontman-ai/frontman/commit/75c374c327c923a10858f11782d11c474158cf25) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Share client URL defaults across adapters without changing how each adapter handles configured hosts or query parameters.
+
 ## 3.1.3
 
 ### Patch Changes

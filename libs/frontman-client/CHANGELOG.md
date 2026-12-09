@@ -1,5 +1,11 @@
 # @frontman-ai/frontman-client
 
+## 4.0.7
+
+### Patch Changes
+
+- [#2232](https://github.com/frontman-ai/frontman/pull/2232) [`f416195`](https://github.com/frontman-ai/frontman/commit/f41619538a279a8eaab59cb086648d1c76fcbf20) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Stop logging expected relay request cancellations as errors when a client startup is superseded.
+
 ## 4.0.6
 
 ### Patch Changes

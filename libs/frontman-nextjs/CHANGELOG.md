@@ -1,5 +1,19 @@
 # @frontman-ai/nextjs
 
+## 2.0.5
+
+### Patch Changes
+
+- [#2251](https://github.com/frontman-ai/frontman/pull/2251) [`2a33c01`](https://github.com/frontman-ai/frontman/commit/2a33c01d98ca480f609d1d2918abac5a1999e017) Thanks [@dependabot](https://github.com/apps/dependabot)! - Support OpenTelemetry 3.x trace and log processors while retaining support for earlier SDK versions.
+
+  Keep the application's OpenTelemetry SDK in control of tracing. Frontman's Sentry client continues to report errors without registering a competing tracer provider.
+
+- [#2233](https://github.com/frontman-ai/frontman/pull/2233) [`f515058`](https://github.com/frontman-ai/frontman/commit/f5150583063595dae2773fc638feefa52f3c93b0) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Update the shared Next.js version used by Frontman development and test workspaces to 16.4.6 to pick up upstream security fixes.
+
+- [#2306](https://github.com/frontman-ai/frontman/pull/2306) [`b7f06b7`](https://github.com/frontman-ai/frontman/commit/b7f06b791b3981f00b9f8ca10ad69172ea0a061c) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Update Lighthouse to remove its legacy WebSocket dependency and allow newer Puppeteer security fixes. Update the Next.js Sentry dependency to use a newer glob version.
+
+- [#2336](https://github.com/frontman-ai/frontman/pull/2336) [`75c374c`](https://github.com/frontman-ai/frontman/commit/75c374c327c923a10858f11782d11c474158cf25) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Share client URL defaults across adapters without changing how each adapter handles configured hosts or query parameters.
+
 ## 2.0.4
 
 ### Patch Changes

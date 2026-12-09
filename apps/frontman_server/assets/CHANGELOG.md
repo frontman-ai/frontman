@@ -1,5 +1,12 @@
 # @frontman/frontman-server-assets
 
+## 0.2.5
+
+### Patch Changes
+
+- Updated dependencies [[`f416195`](https://github.com/frontman-ai/frontman/commit/f41619538a279a8eaab59cb086648d1c76fcbf20)]:
+  - @frontman-ai/frontman-client@4.0.7
+
 ## 0.2.4
 
 ### Patch Changes
