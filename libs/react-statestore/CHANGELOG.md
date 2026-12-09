@@ -1,5 +1,15 @@
 # @frontman-ai/react-statestore
 
+## 2.0.0
+
+### Major Changes
+
+- [#2168](https://github.com/frontman-ai/frontman/pull/2168) [`4204ab2`](https://github.com/frontman-ai/frontman/commit/4204ab2c23ed203fc6d9d55ce681fd6d55c85748) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Require an explicit `~handleEffect` argument when creating a store or using the reducer hook. The reducer interface no longer requires a handler member.
+
+  Move selected model persistence and task load failure logging from client reducers into their effect handlers.
+
+  Pass task, message, attachment, annotation, and error identities and timestamps into reducer transitions explicitly.
+
 ## 1.0.3
 
 ### Patch Changes

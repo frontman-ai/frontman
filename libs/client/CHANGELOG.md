@@ -1,5 +1,35 @@
 # @frontman-ai/client
 
+## 1.7.0
+
+### Minor Changes
+
+- [#2338](https://github.com/frontman-ai/frontman/pull/2338) [`90fac89`](https://github.com/frontman-ai/frontman/commit/90fac8970fba8cb6515d1ef1dbb9d1b4ffd3d6e5) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - WordPress administrators can link an enabled site during Frontman sign-in. **Connect your agent** opens the shared agent setup guide instead of sending users through Settings. Sites with MCP access turned off stay off.
+
+### Patch Changes
+
+- [#2323](https://github.com/frontman-ai/frontman/pull/2323) [`a7deabb`](https://github.com/frontman-ai/frontman/commit/a7deabb7f3ee971d649e62430e9c08a6710b0044) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Align the Model control with Agent and Send while models load, when a provider needs setup, and when a model is selected.
+
+- [#2310](https://github.com/frontman-ai/frontman/pull/2310) [`1d57ba3`](https://github.com/frontman-ai/frontman/commit/1d57ba324bbaa45929e35787343a95593ae4cf98) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Align Tiptap dependency versions to resolve Yarn peer dependency warnings.
+
+- [#2262](https://github.com/frontman-ai/frontman/pull/2262) [`f168505`](https://github.com/frontman-ai/frontman/commit/f168505247477e75965bdff637dea3b0be223322) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Require a Heap environment ID when building or serving the browser client instead of sending events to a hardcoded environment. Report signed-in MCP handoff decisions to the configured server-side Heap environment.
+
+  Use `stage` and `status` for handoff decisions, with `onboarding_attempt_id` and `checkout_returned` as context. Heap uses `user_id` as the identity. Handoff events have no client attribution. The tool-call event contract is unchanged.
+
+- [#2309](https://github.com/frontman-ai/frontman/pull/2309) [`31d9117`](https://github.com/frontman-ai/frontman/commit/31d91176eb64817def30e4a26350c5edaef23dae) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Remove the “I Understand” screen from the WordPress plugin. On older plugin versions, the client waits for the warning to be dismissed before opening onboarding so keyboard focus stays on the visible button. Connecting a site still requires explicit approval.
+
+- [#2180](https://github.com/frontman-ai/frontman/pull/2180) [`3eefcad`](https://github.com/frontman-ai/frontman/commit/3eefcadd6937d2f28bfbc028e56ce999e6c4c28b) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Separate task view, conversation, and live-turn state. Preserve message indexes during local edits and restrict lifecycle transitions to their valid phase payloads.
+
+- [#2168](https://github.com/frontman-ai/frontman/pull/2168) [`4204ab2`](https://github.com/frontman-ai/frontman/commit/4204ab2c23ed203fc6d9d55ce681fd6d55c85748) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Require an explicit `~handleEffect` argument when creating a store or using the reducer hook. The reducer interface no longer requires a handler member.
+
+  Move selected model persistence and task load failure logging from client reducers into their effect handlers.
+
+  Pass task, message, attachment, annotation, and error identities and timestamps into reducer transitions explicitly.
+
+- [#2190](https://github.com/frontman-ai/frontman/pull/2190) [`6b2e820`](https://github.com/frontman-ai/frontman/commit/6b2e820714c02f05e0241b76716fb1546ab73b00) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Separate WordPress assistant connection from the embedded editor's AI provider setup. Present two goal-led choices using the marketing site's navy/slate surfaces and purple palette, let customers connect their site without adding a provider key, keep provider configuration available for the editor, and clarify both setup paths in the welcome notice and guide.
+
+- [#2305](https://github.com/frontman-ai/frontman/pull/2305) [`2a22d63`](https://github.com/frontman-ai/frontman/commit/2a22d634329ddf3b1059eb8f06d0e460955f0d23) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Enable authenticated MCP access on first activation for an individual WordPress site. Activation does not link a Frontman account or create an Application Password. Administrators can turn MCP off in Settings → Frontman. The connection screen distinguishes linking the site from enabling access.
+
 ## 1.6.1
 
 ### Patch Changes

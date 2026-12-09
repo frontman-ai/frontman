@@ -3,6 +3,119 @@
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+## [6.0.0] - 2026-12-09
+
+
+#### @frontman-ai/client
+
+
+### Minor Changes
+
+- [#2338](https://github.com/frontman-ai/frontman/pull/2338) [`90fac89`](https://github.com/frontman-ai/frontman/commit/90fac8970fba8cb6515d1ef1dbb9d1b4ffd3d6e5) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - WordPress administrators can link an enabled site during Frontman sign-in. **Connect your agent** opens the shared agent setup guide instead of sending users through Settings. Sites with MCP access turned off stay off.
+
+### Patch Changes
+
+- [#2323](https://github.com/frontman-ai/frontman/pull/2323) [`a7deabb`](https://github.com/frontman-ai/frontman/commit/a7deabb7f3ee971d649e62430e9c08a6710b0044) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Align the Model control with Agent and Send while models load, when a provider needs setup, and when a model is selected.
+
+- [#2310](https://github.com/frontman-ai/frontman/pull/2310) [`1d57ba3`](https://github.com/frontman-ai/frontman/commit/1d57ba324bbaa45929e35787343a95593ae4cf98) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Align Tiptap dependency versions to resolve Yarn peer dependency warnings.
+
+- [#2262](https://github.com/frontman-ai/frontman/pull/2262) [`f168505`](https://github.com/frontman-ai/frontman/commit/f168505247477e75965bdff637dea3b0be223322) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Require a Heap environment ID when building or serving the browser client instead of sending events to a hardcoded environment. Report signed-in MCP handoff decisions to the configured server-side Heap environment.
+
+  Use `stage` and `status` for handoff decisions, with `onboarding_attempt_id` and `checkout_returned` as context. Heap uses `user_id` as the identity. Handoff events have no client attribution. The tool-call event contract is unchanged.
+
+- [#2309](https://github.com/frontman-ai/frontman/pull/2309) [`31d9117`](https://github.com/frontman-ai/frontman/commit/31d91176eb64817def30e4a26350c5edaef23dae) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Remove the “I Understand” screen from the WordPress plugin. On older plugin versions, the client waits for the warning to be dismissed before opening onboarding so keyboard focus stays on the visible button. Connecting a site still requires explicit approval.
+
+- [#2180](https://github.com/frontman-ai/frontman/pull/2180) [`3eefcad`](https://github.com/frontman-ai/frontman/commit/3eefcadd6937d2f28bfbc028e56ce999e6c4c28b) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Separate task view, conversation, and live-turn state. Preserve message indexes during local edits and restrict lifecycle transitions to their valid phase payloads.
+
+- [#2168](https://github.com/frontman-ai/frontman/pull/2168) [`4204ab2`](https://github.com/frontman-ai/frontman/commit/4204ab2c23ed203fc6d9d55ce681fd6d55c85748) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Require an explicit `~handleEffect` argument when creating a store or using the reducer hook. The reducer interface no longer requires a handler member.
+
+  Move selected model persistence and task load failure logging from client reducers into their effect handlers.
+
+  Pass task, message, attachment, annotation, and error identities and timestamps into reducer transitions explicitly.
+
+- [#2190](https://github.com/frontman-ai/frontman/pull/2190) [`6b2e820`](https://github.com/frontman-ai/frontman/commit/6b2e820714c02f05e0241b76716fb1546ab73b00) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Separate WordPress assistant connection from the embedded editor's AI provider setup. Present two goal-led choices using the marketing site's navy/slate surfaces and purple palette, let customers connect their site without adding a provider key, keep provider configuration available for the editor, and clarify both setup paths in the welcome notice and guide.
+
+- [#2305](https://github.com/frontman-ai/frontman/pull/2305) [`2a22d63`](https://github.com/frontman-ai/frontman/commit/2a22d634329ddf3b1059eb8f06d0e460955f0d23) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Enable authenticated MCP access on first activation for an individual WordPress site. Activation does not link a Frontman account or create an Application Password. Administrators can turn MCP off in Settings → Frontman. The connection screen distinguishes linking the site from enabling access.
+
+#### @frontman-ai/astro
+
+
+### Patch Changes
+
+- [#2182](https://github.com/frontman-ai/frontman/pull/2182) [`103698e`](https://github.com/frontman-ai/frontman/commit/103698e5ea6bd7b0861792a460e3cd44087fc008) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Restore component props capture in Astro 7.4.10. Wrap the renderer exports instead of rewriting Astro's rendering implementation.
+
+- [#2306](https://github.com/frontman-ai/frontman/pull/2306) [`b7f06b7`](https://github.com/frontman-ai/frontman/commit/b7f06b791b3981f00b9f8ca10ad69172ea0a061c) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Update Lighthouse to remove its legacy WebSocket dependency and allow newer Puppeteer security fixes. Update the Next.js Sentry dependency to use a newer glob version.
+
+- [#2336](https://github.com/frontman-ai/frontman/pull/2336) [`75c374c`](https://github.com/frontman-ai/frontman/commit/75c374c327c923a10858f11782d11c474158cf25) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Share client URL defaults across adapters without changing how each adapter handles configured hosts or query parameters.
+
+#### @frontman-ai/frontman-client
+
+
+### Patch Changes
+
+- [#2232](https://github.com/frontman-ai/frontman/pull/2232) [`f416195`](https://github.com/frontman-ai/frontman/commit/f41619538a279a8eaab59cb086648d1c76fcbf20) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Stop logging expected relay request cancellations as errors when a client startup is superseded.
+
+#### @frontman-ai/nextjs
+
+
+### Patch Changes
+
+- [#2251](https://github.com/frontman-ai/frontman/pull/2251) [`2a33c01`](https://github.com/frontman-ai/frontman/commit/2a33c01d98ca480f609d1d2918abac5a1999e017) Thanks [@dependabot](https://github.com/apps/dependabot)! - Support OpenTelemetry 3.x trace and log processors while retaining support for earlier SDK versions.
+
+  Keep the application's OpenTelemetry SDK in control of tracing. Frontman's Sentry client continues to report errors without registering a competing tracer provider.
+
+- [#2233](https://github.com/frontman-ai/frontman/pull/2233) [`f515058`](https://github.com/frontman-ai/frontman/commit/f5150583063595dae2773fc638feefa52f3c93b0) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Update the shared Next.js version used by Frontman development and test workspaces to 16.4.6 to pick up upstream security fixes.
+
+- [#2306](https://github.com/frontman-ai/frontman/pull/2306) [`b7f06b7`](https://github.com/frontman-ai/frontman/commit/b7f06b791b3981f00b9f8ca10ad69172ea0a061c) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Update Lighthouse to remove its legacy WebSocket dependency and allow newer Puppeteer security fixes. Update the Next.js Sentry dependency to use a newer glob version.
+
+- [#2336](https://github.com/frontman-ai/frontman/pull/2336) [`75c374c`](https://github.com/frontman-ai/frontman/commit/75c374c327c923a10858f11782d11c474158cf25) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Share client URL defaults across adapters without changing how each adapter handles configured hosts or query parameters.
+
+#### @frontman-ai/vite
+
+
+### Patch Changes
+
+- [#2306](https://github.com/frontman-ai/frontman/pull/2306) [`b7f06b7`](https://github.com/frontman-ai/frontman/commit/b7f06b791b3981f00b9f8ca10ad69172ea0a061c) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Update Lighthouse to remove its legacy WebSocket dependency and allow newer Puppeteer security fixes. Update the Next.js Sentry dependency to use a newer glob version.
+
+- [#2336](https://github.com/frontman-ai/frontman/pull/2336) [`75c374c`](https://github.com/frontman-ai/frontman/commit/75c374c327c923a10858f11782d11c474158cf25) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Share client URL defaults across adapters without changing how each adapter handles configured hosts or query parameters.
+
+#### @frontman-ai/frontman-wordpress
+
+
+### Minor Changes
+
+- [#2305](https://github.com/frontman-ai/frontman/pull/2305) [`2a22d63`](https://github.com/frontman-ai/frontman/commit/2a22d634329ddf3b1059eb8f06d0e460955f0d23) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Enable authenticated MCP access on first activation for an individual WordPress site. Activation does not link a Frontman account or create an Application Password. Administrators can turn MCP off in Settings → Frontman. The connection screen distinguishes linking the site from enabling access.
+
+- [#2338](https://github.com/frontman-ai/frontman/pull/2338) [`90fac89`](https://github.com/frontman-ai/frontman/commit/90fac8970fba8cb6515d1ef1dbb9d1b4ffd3d6e5) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - WordPress administrators can link an enabled site during Frontman sign-in. **Connect your agent** opens the shared agent setup guide instead of sending users through Settings. Sites with MCP access turned off stay off.
+
+### Patch Changes
+
+- [#2181](https://github.com/frontman-ai/frontman/pull/2181) [`dd1c7ec`](https://github.com/frontman-ai/frontman/commit/dd1c7ec172b240f76666d54acb54ad3423ebdb65) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Fetch WordPress catalogs one request at a time per origin while keeping independent sites concurrent. Preserve the discovery deadline and complete-catalog requirement, and capture HTTP phase timings and container diagnostics in compatibility tests.
+
+- [#2179](https://github.com/frontman-ai/frontman/pull/2179) [`3c759c8`](https://github.com/frontman-ai/frontman/commit/3c759c8a93421f5e38bc6eb7cc91ec354e947a78) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Move Frontman below Dashboard and above Posts in the WordPress admin sidebar.
+
+- [#2337](https://github.com/frontman-ai/frontman/pull/2337) [`f75daea`](https://github.com/frontman-ai/frontman/commit/f75daea7a66648753a8268a9e28420536b6f2185) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Hosted setup now waits for the WordPress installation you entered before offering checkout, even if another site is connected to the same account.
+
+- [#2309](https://github.com/frontman-ai/frontman/pull/2309) [`31d9117`](https://github.com/frontman-ai/frontman/commit/31d91176eb64817def30e4a26350c5edaef23dae) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Remove the “I Understand” screen from the WordPress plugin. On older plugin versions, the client waits for the warning to be dismissed before opening onboarding so keyboard focus stays on the visible button. Connecting a site still requires explicit approval.
+
+- [#2190](https://github.com/frontman-ai/frontman/pull/2190) [`6b2e820`](https://github.com/frontman-ai/frontman/commit/6b2e820714c02f05e0241b76716fb1546ab73b00) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Separate WordPress assistant connection from the embedded editor's AI provider setup. Present two goal-led choices using the marketing site's navy/slate surfaces and purple palette, let customers connect their site without adding a provider key, keep provider configuration available for the editor, and clarify both setup paths in the welcome notice and guide.
+
+- [#2267](https://github.com/frontman-ai/frontman/pull/2267) [`be6f580`](https://github.com/frontman-ai/frontman/commit/be6f58010eea64f974b3d940e74d8dc5fd2197f9) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Mark Frontman as tested up to WordPress 7.1.5 and add runtime coverage with PHP 8.4 and WooCommerce 11.2.2.
+
+- [#2192](https://github.com/frontman-ai/frontman/pull/2192) [`6ca54cb`](https://github.com/frontman-ai/frontman/commit/6ca54cbeabd1927738e255617c132ced1b2b9bf8) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Add readable tool titles and mark data modifications, including diagnostic caches, for Claude connector review.
+
+- [#2263](https://github.com/frontman-ai/frontman/pull/2263) [`52f7bdb`](https://github.com/frontman-ai/frontman/commit/52f7bdb1ea613cbf8f1dcefb19ed52ae90d7ff90) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Preserve assistant connection intent through WordPress login and show focused site connection setup without editor provider setup for assistant arrivals.
+
+#### @frontman-ai/react-statestore
+
+
+### Major Changes
+
+- [#2168](https://github.com/frontman-ai/frontman/pull/2168) [`4204ab2`](https://github.com/frontman-ai/frontman/commit/4204ab2c23ed203fc6d9d55ce681fd6d55c85748) Thanks [@BlueHotDog](https://github.com/BlueHotDog)! - Require an explicit `~handleEffect` argument when creating a store or using the reducer hook. The reducer interface no longer requires a handler member.
+
+  Move selected model persistence and task load failure logging from client reducers into their effect handlers.
+
+  Pass task, message, attachment, annotation, and error identities and timestamps into reducer transitions explicitly.
 
 ## [Unreleased]
 
