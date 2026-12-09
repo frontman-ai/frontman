@@ -1,5 +1,7 @@
 import Config
 
+config :typed_struct, :inspect_records, false
+
 config :phoenix, :filter_parameters, ["password", "token", "email", "login_hint", "code"]
 
 config :sentry,

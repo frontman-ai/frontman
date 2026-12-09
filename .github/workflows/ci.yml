@@ -651,6 +651,34 @@ jobs:
           rm -rf apps/swarm_ai/_build apps/swarm_ai/deps
 
 
+  build-frontman-server-release:
+    name: Build frontman-server production release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MISE_AUTO_INSTALL: "false"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake libssl-dev libncurses-dev
+
+      - name: Setup Erlang/Elixir via mise
+        uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b
+        with:
+          install: true
+          install_args: erlang elixir
+          cache: true
+
+      - name: Install Hex/Rebar
+        run: make setup-elixir-tools
+
+      - name: Assemble production release
+        run: make -C apps/frontman_server release
+
   test-frontman-server:
     name: Test frontman-server
     runs-on: self-hosted
