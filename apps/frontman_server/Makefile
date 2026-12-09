@@ -4,12 +4,12 @@
 
 
 .DEFAULT_GOAL := help
-.PHONY: help install test test-record test-coverage format lint dev dev-container build clean check setup db-setup db-reset db-migrate db-seed assets-setup assets-build assets-deploy precommit strict-compile credo debug-task
+.PHONY: help install test test-record test-coverage format lint dev dev-container build release clean check setup db-setup db-reset db-migrate db-seed assets-setup assets-build assets-deploy precommit strict-compile credo debug-task
 
 SHELL := /bin/bash
 OP_RUN := op run --env-file=envs/.dev.secrets.env --
 
-HELP_TARGETS := help install setup db-setup db-reset db-migrate db-seed assets-setup assets-build assets-deploy test test-record test-coverage format lint security dev dev-container build clean precommit credo check debug-task
+HELP_TARGETS := help install setup db-setup db-reset db-migrate db-seed assets-setup assets-build assets-deploy test test-record test-coverage format lint security dev dev-container build release clean precommit credo check debug-task
 HELP_help := Display this help message
 HELP_install := Install project dependencies
 HELP_setup := Complete project setup (deps, database, assets)
@@ -29,6 +29,7 @@ HELP_security := Check unused dependencies, Hex advisories, and Sobelow findings
 HELP_dev := Start development server (resolves 1Password secrets via op run)
 HELP_dev-container := Start dev server inside container (secrets via env vars)
 HELP_build := Build the project for production
+HELP_release := Build the production release tarball without deploying
 HELP_clean := Clean build artifacts and dependencies
 HELP_precommit := Run precommit checks (compile, format, credo, test)
 HELP_credo := Run Credo static analysis
@@ -143,6 +144,18 @@ dev-container:
 build:
 	MIX_ENV=prod mix sentry.package_source_code
 	MIX_ENV=prod mix compile --warnings-as-errors --all-warnings
+
+release: export MIX_ENV := prod
+release:
+	mix deps.get --only prod
+	mix deps.compile
+	mix tailwind.install --if-missing
+	mix esbuild.install --if-missing
+	mix compile --warnings-as-errors --all-warnings
+	mix tailwind frontman_server --minify
+	mix esbuild frontman_server --minify
+	mix phx.digest
+	mix release --overwrite
 
 clean:
 	rm -rf _build deps

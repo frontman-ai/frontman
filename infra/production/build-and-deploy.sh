@@ -40,26 +40,8 @@ export MIX_ENV=prod
 echo ">>> Ensuring Elixir build tools..."
 ensure_elixir_build_tools
 
-echo ">>> Installing Elixir dependencies..."
-mix deps.get --only prod
-
-echo ">>> Compiling Elixir deps..."
-mix deps.compile
-
-echo ">>> Installing Tailwind & esbuild..."
-mix tailwind.install --if-missing
-mix esbuild.install --if-missing
-
-echo ">>> Compiling application..."
-mix compile --warnings-as-errors --all-warnings
-
-echo ">>> Building assets..."
-mix tailwind frontman_server --minify
-mix esbuild frontman_server --minify
-mix phx.digest
-
 echo ">>> Building release..."
-mix release --overwrite
+make release
 
 echo ""
 echo "=== Build Complete ==="
