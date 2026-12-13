@@ -52,6 +52,7 @@ A **WordPress MCP server** gives an AI assistant tools it can call on your site.
 - **Building tools for your own plugin?** Use the official [WordPress MCP Adapter](https://wordpress.org/plugins/mcp-adapter/) to expose your plugin's WordPress Abilities. The adapter doesn't supply the business logic for those tools. If you found [Automattic's older WordPress MCP repository](https://github.com/Automattic/wordpress-mcp), don't start a new integration there: it is archived and points developers to the Adapter.
 - **Managing several sites from your machine?** [InstaWP MCP Server](https://github.com/InstaWP/mcp-wp) runs as a separate Node.js process. It connects to each site's REST API with a WordPress Application Password.
 - **Want a hosted endpoint instead?** We host the MCP server for Frontman. You still need our plugin on the site and an active subscription or eligible trial. The [Frontman connection guide](/docs/wordpress/connect-agent/) walks through authorization and a first read before you edit anything.
+- **Already hosting on InstaWP?** Built-in [InstaMCP](https://instawp.com/wordpress-mcp-server/) gives an assistant a hosted endpoint for that site without a separate Node.js process.
 
 **Disclosure and evidence status:** We build [Frontman for WordPress](/), which offers hosted MCP and a separate live-preview editor. [Itay Adler](/authors/itay-adler/), this article's author, is a former Frontman co-founder with a full-stack engineering and WordPress product background. This article is not an affiliate roundup. We did not run a hands-on benchmark of every plugin. Competitor capabilities below are documented claims checked against official WordPress documentation, WordPress.org plugin pages, and public repositories on July 31, 2026. Tool counts, client support, versions, pricing, and authentication flows can change.
 
@@ -279,7 +280,9 @@ This architecture is useful when an agency wants one local MCP process to target
 
 The repository documents important limitations instead of hiding them. WordPress silently rejects unregistered post-meta keys through the REST API, so Yoast, Rank Math, and AIOSEO writes do not automatically work. The optional SQL tool requires a custom endpoint and administrator capability. Those boundaries make the recommendation easier to trust.
 
-InstaWP fits developers who prefer Node.js, need a local Claude Desktop workflow, or manage several sites through one process. It does not fit teams that want a dashboard-installed plugin, OAuth consent, or deep builder behavior without additional WordPress code.
+The standalone InstaWP server fits developers who prefer Node.js, need a local Claude Desktop workflow, or manage several sites through one process. It does not fit teams that want a dashboard-installed plugin, OAuth consent, or deep builder behavior without additional WordPress code.
+
+**Hosted options, documentation checked December 13, 2026:** [InstaMCP](https://instawp.com/wordpress-mcp-server/) is built into InstaWP hosting. Enable it from Site Details to connect an assistant to one InstaWP-hosted WordPress site without running the standalone Node.js server. The separate [InstaWP Account MCP](https://docs.instawp.com/account/account-mcp-sites) handles hosting operations across sites in a team. We reviewed the vendor documentation for these hosted options; we did not test them for this comparison.
 
 ## Security matters more than tool count
 
