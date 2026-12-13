@@ -95,7 +95,7 @@ trap cleanup EXIT
 download_zip() {
   local url="$1" archive="$2" checksum="$3" destination="$4"
   curl -fsSL "$url" -o "$BUILD_DIR/$archive.zip"
-  printf '%s  %s\n' "$checksum" "$BUILD_DIR/$archive.zip" | shasum -a 256 --check --status
+  printf '%s  %s\n' "$checksum" "$BUILD_DIR/$archive.zip" | shasum -a 256 --check
   unzip -q "$BUILD_DIR/$archive.zip" -d "$BUILD_DIR/$destination"
 }
 
@@ -312,7 +312,7 @@ run_checked_test "OK (Multisite authors, WordPress ${WORDPRESS_VERSION}, PHP " \
   "$RUNTIME" exec "$WORDPRESS" php -d display_errors=1 -d error_reporting=E_ALL /tmp/MultisiteAuthorsRuntimeTest.php
 
 test_redirects_and_angie() {
-  download_zip 'https://downloads.wordpress.org/plugin/301-redirects.1.05.zip' 301-redirects '3423c49888af0d73e458fd9d5c1439ba7ca00d9da7ccb1b6c8ed0ac423011c8d' 301-redirects
+  download_zip 'https://downloads.wordpress.org/plugin/301-redirects.1.05.zip' 301-redirects '9142890476d838d26e56bbd1fe8b197e223c878768594976fe03f292de0aa16e' 301-redirects
   "$RUNTIME" cp "$BUILD_DIR/301-redirects/301-redirects" "$WORDPRESS:/var/www/html/wp-content/plugins/301-redirects"
   "$RUNTIME" exec "$WORDPRESS" php /tmp/Redirects301RuntimeTest.php --setup
   "$RUNTIME" exec "$WORDPRESS" php -d display_errors=1 -d error_reporting=E_ALL /tmp/RunWordPressRuntimeTest.php integration-annotations

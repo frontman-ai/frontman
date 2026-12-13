@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Security
 
 - Update dependencies in the installation toolchain, Frontman Notifier, and Swarm AI to address reported security advisories.
+- Update Frontman Server dependencies Phoenix, Mint, HPAX, and Decimal to address reported security advisories.
 
 ## [6.0.0] - 2026-12-09
 
