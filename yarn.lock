@@ -2290,7 +2290,7 @@ __metadata:
     "@frontman-ai/frontman-protocol": "workspace:*"
     "@rescript/runtime": "catalog:"
     "@rescript/webapi": "workspace:*"
-    jsdom: "npm:^31.0.0"
+    jsdom: "npm:^31.0.1"
     rescript: "catalog:"
     rescript-vitest: "catalog:"
     sury: "catalog:"
@@ -2311,7 +2311,7 @@ __metadata:
     "@rescript/runtime": "catalog:"
     "@rescript/webapi": "workspace:*"
     "@vscode/ripgrep": "npm:^1.18.0"
-    chrome-launcher: "npm:^1.2.2"
+    chrome-launcher: "npm:^1.2.3"
     dom-element-to-component-source: "npm:@frontman-ai/dom-element-to-component-source@0.5.0"
     lighthouse: "npm:>=13.6.0 <13.7.0"
     magic-string: "npm:^1.4.5"
@@ -2349,7 +2349,7 @@ __metadata:
     "@frontman/bindings": "workspace:*"
     "@frontman/logs": "workspace:*"
     "@medv/finder": "npm:^4.0.2"
-    "@pierre/diffs": "npm:^1.6.2"
+    "@pierre/diffs": "npm:^1.6.4"
     "@rescript/react": "npm:^0.15.0"
     "@rescript/runtime": "catalog:"
     "@rescript/webapi": "workspace:*"
@@ -2366,7 +2366,7 @@ __metadata:
     "@types/react": "npm:^19.3.0"
     "@types/react-dom": "npm:^19.3.0"
     "@vitest/browser-playwright": "catalog:"
-    "@zumer/snapdom": "npm:^3.7.0"
+    "@zumer/snapdom": "npm:^3.7.5"
     babel-plugin-react-compiler: "npm:^1.0.0"
     border-beam: "npm:^1.4.1"
     diff: "npm:^9.0.0"
@@ -2403,7 +2403,7 @@ __metadata:
   dependencies:
     "@frontman/logs": "workspace:*"
     "@rescript/webapi": "workspace:*"
-    "@sentry/browser": "npm:^11.11.0"
+    "@sentry/browser": "npm:^11.12.0"
     phoenix: "npm:^1.8.16"
     rescript: "catalog:"
     rescript-vitest: "catalog:"
@@ -2423,7 +2423,7 @@ __metadata:
     "@rescript/runtime": "catalog:"
     "@rescript/webapi": "workspace:*"
     "@vscode/ripgrep": "npm:^1.18.0"
-    chrome-launcher: "npm:^1.2.2"
+    chrome-launcher: "npm:^1.2.3"
     dom-element-to-component-source: "npm:@frontman-ai/dom-element-to-component-source@0.5.0"
     lighthouse: "npm:>=13.6.0 <13.7.0"
     rescript: "catalog:"
@@ -2487,7 +2487,7 @@ __metadata:
     "@rescript/webapi": "workspace:*"
     "@sentry/nextjs": "npm:^11.23.0"
     "@vscode/ripgrep": "npm:^1.18.0"
-    chrome-launcher: "npm:^1.2.2"
+    chrome-launcher: "npm:^1.2.3"
     dom-element-to-component-source: "npm:@frontman-ai/dom-element-to-component-source@0.5.0"
     lighthouse: "npm:>=13.6.0 <13.7.0"
     next: "catalog:"
@@ -2534,7 +2534,7 @@ __metadata:
     "@rescript/runtime": "catalog:"
     "@testing-library/dom": "npm:^10.4.2"
     "@testing-library/react": "npm:^16.3.3"
-    jsdom: "npm:^31.0.0"
+    jsdom: "npm:^31.0.1"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     rescript: "catalog:"
@@ -2557,7 +2557,7 @@ __metadata:
     "@rescript/runtime": "catalog:"
     "@rescript/webapi": "workspace:*"
     "@vscode/ripgrep": "npm:^1.18.0"
-    chrome-launcher: "npm:^1.2.2"
+    chrome-launcher: "npm:^1.2.3"
     dom-element-to-component-source: "npm:@frontman-ai/dom-element-to-component-source@0.5.0"
     lighthouse: "npm:>=13.6.0 <13.7.0"
     rescript: "catalog:"
@@ -4315,11 +4315,11 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@pierre/diffs@npm:^1.6.2":
-  version: 1.6.2
-  resolution: "@pierre/diffs@npm:1.6.2"
+"@pierre/diffs@npm:^1.6.4":
+  version: 1.6.4
+  resolution: "@pierre/diffs@npm:1.6.4"
   dependencies:
-    "@pierre/highlights": "npm:0.3.0"
+    "@pierre/highlights": "npm:0.4.0"
     "@pierre/theme": "npm:2.0.0"
     "@pierre/theming": "npm:1.0.2"
     diff: "npm:9.0.0"
@@ -4334,14 +4334,14 @@ __metadata:
       optional: true
     react-dom:
       optional: true
-  checksum: 10c0/e21add3a5ee1136721244f50581f18cc10bdeecfb9d99339aaaba8dca4f3d768ec5a1f8a3162b90724d505643657a66a78747006914594831aee3c5b15e6d04e
+  checksum: 10c0/eb33fc93a8687f796b5dda4a5913061383e5d5ffc5e521f730fab52d64de59cb730c349a3f4531bd3247969c42c840d4b16c49ffff996b9acd33d553343622dd
   languageName: node
   linkType: hard
 
-"@pierre/highlights@npm:0.3.0":
-  version: 0.3.0
-  resolution: "@pierre/highlights@npm:0.3.0"
-  checksum: 10c0/f01ceac8a6c0ec663943fc622f5cc02ec2cfa6e239149bd68b2d09fc821aae2269a666bf83a949689cad56a6e120bc1dbd5d94a89fb491ca5078592af41e61d4
+"@pierre/highlights@npm:0.4.0":
+  version: 0.4.0
+  resolution: "@pierre/highlights@npm:0.4.0"
+  checksum: 10c0/aeea5062a4e727f95d36581b186006adb5d39cc13f716d67a0b439466d47de1c211e4385d8c05a1001efccdeae4b2b0bc78fa1e2c6cc4c88bb958892faa8e737
   languageName: node
   linkType: hard
 
@@ -5090,14 +5090,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/browser-utils@npm:11.11.0":
-  version: 11.11.0
-  resolution: "@sentry/browser-utils@npm:11.11.0"
+"@sentry/browser-utils@npm:11.12.0":
+  version: 11.12.0
+  resolution: "@sentry/browser-utils@npm:11.12.0"
   dependencies:
-    "@sentry/conventions": "npm:^0.30.0"
-    "@sentry/core": "npm:11.11.0"
+    "@sentry/conventions": "npm:^0.32.0"
+    "@sentry/core": "npm:11.12.0"
     web-vitals: "npm:^6.2.3"
-  checksum: 10c0/324ff4b948f6d2992b55817560b1d97161f28a8b8d8af69f772b27e110ff933cba0b349e4383a6e95a612932384a1c3f04b756b5c020095c27ee53d1eab4c6bd
+  checksum: 10c0/81122d0a7aca29b57d32a3a213391a547046d1f71347f797eb87df01a52c64e8f32e6ca5e4a2cb4e06d0b3b9ca5b4de66961525a37a74b7ce4940c20f2bc1473
   languageName: node
   linkType: hard
 
@@ -5126,17 +5126,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/browser@npm:^11.11.0":
-  version: 11.11.0
-  resolution: "@sentry/browser@npm:11.11.0"
+"@sentry/browser@npm:^11.12.0":
+  version: 11.12.0
+  resolution: "@sentry/browser@npm:11.12.0"
   dependencies:
-    "@sentry/browser-utils": "npm:11.11.0"
-    "@sentry/conventions": "npm:^0.30.0"
-    "@sentry/core": "npm:11.11.0"
-    "@sentry/feedback": "npm:11.11.0"
-    "@sentry/replay": "npm:11.11.0"
-    "@sentry/replay-canvas": "npm:11.11.0"
-  checksum: 10c0/feb1d5e27ec78df39551f856adb0f8abeb2114f5ea968bc2f3ef8a134830a84c68b261abaaddd6ab69005e80df86f90a27e0a395a7ac397d330bf127ede69cdd
+    "@sentry/browser-utils": "npm:11.12.0"
+    "@sentry/conventions": "npm:^0.32.0"
+    "@sentry/core": "npm:11.12.0"
+    "@sentry/feedback": "npm:11.12.0"
+    "@sentry/replay": "npm:11.12.0"
+    "@sentry/replay-canvas": "npm:11.12.0"
+  checksum: 10c0/61ab18fb1525bca7b0f723606555051c6034880b32594838c5e50b38248c3a33450a2c76761443349e749b87a8b6318c15311a421ab0363189b568fa02a1ce53
   languageName: node
   linkType: hard
 
@@ -5188,10 +5188,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/conventions@npm:^0.30.0":
-  version: 0.30.0
-  resolution: "@sentry/conventions@npm:0.30.0"
-  checksum: 10c0/279c4ab5f69a1975d8899b3c3a5b5e20079add0ea0a53dd66272c3e3b1b80d01368745d20c3facb472fdc740e438dfb80013cf8df089f7e0101ae2a7181adfe1
+"@sentry/conventions@npm:^0.32.0":
+  version: 0.32.0
+  resolution: "@sentry/conventions@npm:0.32.0"
+  checksum: 10c0/edd1b978f1b8305455f2c8d5775b9a4a6a1f5f1ca55def17db7ec6634f873f5fd2ec981c0c052bf64ef3b3ecfa0a0fa9810e5456cec12c1121efeb0014e68d89
   languageName: node
   linkType: hard
 
@@ -5202,12 +5202,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/core@npm:11.11.0":
-  version: 11.11.0
-  resolution: "@sentry/core@npm:11.11.0"
+"@sentry/core@npm:11.12.0":
+  version: 11.12.0
+  resolution: "@sentry/core@npm:11.12.0"
   dependencies:
-    "@sentry/conventions": "npm:^0.30.0"
-  checksum: 10c0/668c04760482e098ab9ee3aff7d2721d0e29e99c3c581936eeedb9d7f192f0e657ae0828c89e000c8c182cab969f8ae495c37bf7d9043e5dcd9ca8e82d1bca7f
+    "@sentry/conventions": "npm:^0.32.0"
+  checksum: 10c0/4ca89c204b84086b93c7f2101aee8238af477ee957a0ee6ec25632e6ccaeabbc163f02c67170cbf0abd79cf46dff16fd7f84ca92dadb55485e1da785de3a22ed
   languageName: node
   linkType: hard
 
@@ -5220,12 +5220,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/feedback@npm:11.11.0":
-  version: 11.11.0
-  resolution: "@sentry/feedback@npm:11.11.0"
+"@sentry/feedback@npm:11.12.0":
+  version: 11.12.0
+  resolution: "@sentry/feedback@npm:11.12.0"
   dependencies:
-    "@sentry/core": "npm:11.11.0"
-  checksum: 10c0/f0c005b8ee89cc7dc94c20ee781c91d845dc6f989386fd6099b08acfbebf73b0ef0ac76359a61ff12b78ef80cf4e6fb200d272cac6be4e03c4cb07e0eac7d2a6
+    "@sentry/core": "npm:11.12.0"
+  checksum: 10c0/67fa6ba2fe4d68759c81686c77138e7bc4150d38db41584dadd457af318763f551bbe82f08848bb578ea3f72c4f28d46dc680b388956db316c3cf5d33fccf004
   languageName: node
   linkType: hard
 
@@ -5314,13 +5314,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/replay-canvas@npm:11.11.0":
-  version: 11.11.0
-  resolution: "@sentry/replay-canvas@npm:11.11.0"
+"@sentry/replay-canvas@npm:11.12.0":
+  version: 11.12.0
+  resolution: "@sentry/replay-canvas@npm:11.12.0"
   dependencies:
-    "@sentry/core": "npm:11.11.0"
-    "@sentry/replay": "npm:11.11.0"
-  checksum: 10c0/87c36ff4f715373035aafbbf8bd5fb2f7b94f49f7750a9ad332be8b2e5acbfc0e86a5d33cb9f934d0165162fe98f1824ecb6f9cfe726b5983898f0f081a2977f
+    "@sentry/core": "npm:11.12.0"
+    "@sentry/replay": "npm:11.12.0"
+  checksum: 10c0/5b40a580af90fc4e856d48d1da3e9918d65036fc259ecd0c36d680f97c25bee5a6253a1844455534c2252d02ce1098252bc558041128f1975e6406eb7fc16836
   languageName: node
   linkType: hard
 
@@ -5334,13 +5334,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@sentry/replay@npm:11.11.0":
-  version: 11.11.0
-  resolution: "@sentry/replay@npm:11.11.0"
+"@sentry/replay@npm:11.12.0":
+  version: 11.12.0
+  resolution: "@sentry/replay@npm:11.12.0"
   dependencies:
-    "@sentry/browser-utils": "npm:11.11.0"
-    "@sentry/core": "npm:11.11.0"
-  checksum: 10c0/cbb076808493eb51161031b78fe5654269c79c8ac199eb5cb80d11429f78e24435c8eb573e40eea13d2715181be95809461f30126537791e8962083b2ae9c6f0
+    "@sentry/browser-utils": "npm:11.12.0"
+    "@sentry/core": "npm:11.12.0"
+  checksum: 10c0/280194f68d07d6b9c3deb4b197ce8f506c1fe8f777742b296d338df8726c0e8e8aa32281ac99b7b6064c61a1a422906d45efc49b3055f7df23b389fd566ffc65
   languageName: node
   linkType: hard
 
@@ -7025,10 +7025,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@zumer/snapdom@npm:^3.7.0":
-  version: 3.7.0
-  resolution: "@zumer/snapdom@npm:3.7.0"
-  checksum: 10c0/5694878f151d98125736b39b4d6c117ec741abbade596bb3eba8542954b85bd58d574854ed60cab5530b5f87e147daa3a53f5a29bfb31fc7f42a188779b64fa7
+"@zumer/snapdom@npm:^3.7.5":
+  version: 3.7.5
+  resolution: "@zumer/snapdom@npm:3.7.5"
+  checksum: 10c0/2a13e825471a9a3f0b3f68cd6c5786280a351fcc120ff64aa1f0e466f75157bc657d109eb63634e9f5e1f345ade2d63d4732e5850eef657e7457673fca08f286
   languageName: node
   linkType: hard
 
@@ -7813,6 +7813,20 @@ __metadata:
   bin:
     print-chrome-path: bin/print-chrome-path.cjs
   checksum: 10c0/82a49db9223fa36826d408762b32174ac3b41fa3dc7cdde6b7526fe23ae7c86dd7a40e25cf124b65e513bb5f45fe3afb85a4c049219cb8d9e789dc2a54ef46e7
+  languageName: node
+  linkType: hard
+
+"chrome-launcher@npm:^1.2.3":
+  version: 1.2.3
+  resolution: "chrome-launcher@npm:1.2.3"
+  dependencies:
+    "@types/node": "npm:*"
+    escape-string-regexp: "npm:^4.0.0"
+    is-wsl: "npm:^2.2.0"
+    lighthouse-logger: "npm:^2.0.1"
+  bin:
+    print-chrome-path: bin/print-chrome-path.cjs
+  checksum: 10c0/302259d3a3f4247fbfe484f435da6ac4f11b732fc330fd28ef7762afb5159b2e7c53a6bfd69fc4f45ec4b7fd69fe38be70e26c193399f96cdfad69c824c50fff
   languageName: node
   linkType: hard
 
@@ -10383,9 +10397,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jsdom@npm:^31.0.0":
-  version: 31.0.0
-  resolution: "jsdom@npm:31.0.0"
+"jsdom@npm:^31.0.1":
+  version: 31.0.1
+  resolution: "jsdom@npm:31.0.1"
   dependencies:
     "@exodus/bytes": "npm:^1.16.0"
     bcp-47: "npm:^2.1.2"
@@ -10410,7 +10424,7 @@ __metadata:
   peerDependenciesMeta:
     "@napi-rs/canvas":
       optional: true
-  checksum: 10c0/e7240d72bfd6aab3e06ef2bcbd9656e39011707958d57b30c25caf840503a433ba56ba384f43e07938125f49e835f679856db58a9f762496a1811ec6ab580740
+  checksum: 10c0/e0f5567543401f2897984682a4139e42b8190fe8ed3f5d53f7e391333cb98b553870018685dbea5eb98549649ac8d5980800a774729a19aabca6fa0fd2b5f83d
   languageName: node
   linkType: hard
 
@@ -11029,7 +11043,7 @@ __metadata:
     astro-broken-links-checker: "npm:^1.1.0"
     astro-icon: "npm:^1.2.0"
     hc-starlight: "npm:^0.0.8"
-    jsdom: "npm:^31.0.0"
+    jsdom: "npm:^31.0.1"
     marked: "npm:^18.1.2"
     playwright: "npm:^1.65.1"
     preact: "npm:^11.0.2"

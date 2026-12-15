@@ -54,7 +54,7 @@
 		"@types/react": "^19.3.0",
 		"@types/react-dom": "^19.3.0",
 		"@vitest/browser-playwright": "catalog:",
-		"@zumer/snapdom": "^3.7.0",
+		"@zumer/snapdom": "^3.7.5",
 		"babel-plugin-react-compiler": "^1.0.0",
 		"dom-accessibility-api": "^0.7.1",
 		"dom-element-to-component-source": "npm:@frontman-ai/dom-element-to-component-source@0.5.0",
@@ -80,7 +80,7 @@
 	},
 	"dependencies": {
 		"@floating-ui/dom": "^1.8.0",
-		"@pierre/diffs": "^1.6.2",
+		"@pierre/diffs": "^1.6.4",
 		"@tiptap/core": "3.35.2",
 		"@tiptap/extension-document": "3.35.2",
 		"@tiptap/extension-paragraph": "3.35.2",
