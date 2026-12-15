@@ -11032,7 +11032,7 @@ __metadata:
     jsdom: "npm:^31.0.0"
     marked: "npm:^18.1.2"
     playwright: "npm:^1.64.1"
-    preact: "npm:^11.0.2"
+    preact: "npm:^11.2.0"
     prettier: "npm:^3.9.10"
     prettier-plugin-astro: "npm:^1.1.2"
     prettier-plugin-tailwindcss: "npm:^0.8.1"
@@ -12699,15 +12699,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"preact@npm:^11.0.2":
-  version: 11.0.2
-  resolution: "preact@npm:11.0.2"
+"preact@npm:^11.2.0":
+  version: 11.2.0
+  resolution: "preact@npm:11.2.0"
   peerDependencies:
     preact-render-to-string: ">=6.7.0"
   peerDependenciesMeta:
     preact-render-to-string:
       optional: true
-  checksum: 10c0/a9d1334994a495b483f2f13caa56836f0af095ea41061db441404026133dba875c7951285b40dc67a8249139cb9cc05083485094e1e80a628650e4257fcf9890
+  checksum: 10c0/fe41726420bd65227eae2c8ca134d2933fe20a072a811fad36d49ccdff033dcbd76faa5f7215c2ca2d00d35cc0186231d2350e59309d1ccb7e1a56799f3e81e9
   languageName: node
   linkType: hard
 
