@@ -2349,7 +2349,7 @@ __metadata:
     "@frontman/bindings": "workspace:*"
     "@frontman/logs": "workspace:*"
     "@medv/finder": "npm:^4.0.2"
-    "@pierre/diffs": "npm:^1.6.2"
+    "@pierre/diffs": "npm:^1.6.4"
     "@rescript/react": "npm:^0.15.0"
     "@rescript/runtime": "catalog:"
     "@rescript/webapi": "workspace:*"
@@ -4315,11 +4315,11 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@pierre/diffs@npm:^1.6.2":
-  version: 1.6.2
-  resolution: "@pierre/diffs@npm:1.6.2"
+"@pierre/diffs@npm:^1.6.4":
+  version: 1.6.4
+  resolution: "@pierre/diffs@npm:1.6.4"
   dependencies:
-    "@pierre/highlights": "npm:0.3.0"
+    "@pierre/highlights": "npm:0.4.0"
     "@pierre/theme": "npm:2.0.0"
     "@pierre/theming": "npm:1.0.2"
     diff: "npm:9.0.0"
@@ -4334,14 +4334,14 @@ __metadata:
       optional: true
     react-dom:
       optional: true
-  checksum: 10c0/e21add3a5ee1136721244f50581f18cc10bdeecfb9d99339aaaba8dca4f3d768ec5a1f8a3162b90724d505643657a66a78747006914594831aee3c5b15e6d04e
+  checksum: 10c0/eb33fc93a8687f796b5dda4a5913061383e5d5ffc5e521f730fab52d64de59cb730c349a3f4531bd3247969c42c840d4b16c49ffff996b9acd33d553343622dd
   languageName: node
   linkType: hard
 
-"@pierre/highlights@npm:0.3.0":
-  version: 0.3.0
-  resolution: "@pierre/highlights@npm:0.3.0"
-  checksum: 10c0/f01ceac8a6c0ec663943fc622f5cc02ec2cfa6e239149bd68b2d09fc821aae2269a666bf83a949689cad56a6e120bc1dbd5d94a89fb491ca5078592af41e61d4
+"@pierre/highlights@npm:0.4.0":
+  version: 0.4.0
+  resolution: "@pierre/highlights@npm:0.4.0"
+  checksum: 10c0/aeea5062a4e727f95d36581b186006adb5d39cc13f716d67a0b439466d47de1c211e4385d8c05a1001efccdeae4b2b0bc78fa1e2c6cc4c88bb958892faa8e737
   languageName: node
   linkType: hard
 
