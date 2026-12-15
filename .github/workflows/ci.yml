@@ -67,12 +67,12 @@ jobs:
   build:
     name: Build
     needs: changes
-    if: &run-core ${{ needs.changes.result != 'success' || (!cancelled() && needs.changes.outputs.core != 'false') }}
+    if: &run-core ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.core != 'false') }}
     runs-on: ubuntu-latest
     steps:
       - &require-changes
         name: Require successful change detection
-        if: always() && needs.changes.result != 'success'
+        if: ${{ !cancelled() && needs.changes.result != 'success' }}
         run: |
           echo "::error::Cannot classify changed paths. See the Classify paths for core CI job."
           exit 1
@@ -534,7 +534,7 @@ jobs:
   check-marketing-links:
     name: Check marketing broken links
     needs: changes
-    if: ${{ needs.changes.result != 'success' || (!cancelled() && needs.changes.outputs.marketing != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.marketing != 'false') }}
     runs-on: ubuntu-latest
     steps:
       - *require-changes
