@@ -2376,7 +2376,7 @@ __metadata:
     esbuild: "npm:^0.28.2"
     immutable: "npm:5.1.9"
     lucide-react: "npm:^1.66.0"
-    playwright: "npm:^1.64.1"
+    playwright: "npm:^1.65.1"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     rescript: "catalog:"
@@ -2449,7 +2449,7 @@ __metadata:
     "@rescript/webapi": "workspace:*"
     "@vitest/browser-playwright": "catalog:"
     esbuild: "npm:^0.28.2"
-    playwright: "npm:^1.64.1"
+    playwright: "npm:^1.65.1"
     rescript: "catalog:"
     rescript-vitest: "catalog:"
     vite: "catalog:"
@@ -2641,7 +2641,7 @@ __metadata:
   resolution: "@frontman/e2e@workspace:test/e2e"
   dependencies:
     "@workos/emulate": "npm:0.21.0"
-    playwright: "npm:^1.64.1"
+    playwright: "npm:^1.65.1"
     vite: "catalog:"
     vitest: "catalog:"
   languageName: unknown
@@ -11031,7 +11031,7 @@ __metadata:
     hc-starlight: "npm:^0.0.8"
     jsdom: "npm:^31.0.0"
     marked: "npm:^18.1.2"
-    playwright: "npm:^1.64.1"
+    playwright: "npm:^1.65.1"
     preact: "npm:^11.0.2"
     prettier: "npm:^3.9.10"
     prettier-plugin-astro: "npm:^1.1.2"
@@ -12587,23 +12587,23 @@ __metadata:
   languageName: node
   linkType: hard
 
-"playwright-core@npm:1.64.1":
-  version: 1.64.1
-  resolution: "playwright-core@npm:1.64.1"
+"playwright-core@npm:1.65.1":
+  version: 1.65.1
+  resolution: "playwright-core@npm:1.65.1"
   bin:
     playwright-core: cli.js
-  checksum: 10c0/91c4f5ed1cff4b0e18b6ac62f66770f5f1b6c204d4aebd6a321c07466dca18a70822ac692597c6059705a703f9768097ac551df179fb49294d639509148e04f3
+  checksum: 10c0/4406d4f8eff668a93aaada8382d25fcce8da5f679e9f31311888178d631ed0270eb40c0288129e41e15709c957a31932cac9753fdb332547a19bc3541d317e44
   languageName: node
   linkType: hard
 
-"playwright@npm:^1.64.1":
-  version: 1.64.1
-  resolution: "playwright@npm:1.64.1"
+"playwright@npm:^1.65.1":
+  version: 1.65.1
+  resolution: "playwright@npm:1.65.1"
   dependencies:
-    playwright-core: "npm:1.64.1"
+    playwright-core: "npm:1.65.1"
   bin:
     playwright: cli.js
-  checksum: 10c0/edf52d0a79feca37bf383e841a467aa68750684128218eac560063991c9e4b615a94901f580cd8a088bb05fd53008ab4a0e5e8d976067698b60ae5d1de2459f3
+  checksum: 10c0/30ce029c9fb2a6e88cf81b150b978fd60edb59b8af5a6460f5576f0fe6e2bb739454109f0ce4904eac63cb2cf10390518d7d71d335fd695b5897734a5af7250d
   languageName: node
   linkType: hard
 
