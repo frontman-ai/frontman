@@ -600,7 +600,7 @@ jobs:
 
 
       - name: Setup Erlang/Elixir via mise
-        uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785
+        uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a
         with:
           install: true
           cache: true
@@ -667,7 +667,7 @@ jobs:
           sudo apt-get install -y -qq cmake libssl-dev libncurses-dev
 
       - name: Setup Erlang/Elixir via mise
-        uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785
+        uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a
         with:
           install: true
           install_args: erlang elixir
@@ -720,7 +720,7 @@ jobs:
 
 
       - name: Setup Erlang/Elixir via mise
-        uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785
+        uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a
         with:
           install: true
           install_args: erlang elixir
@@ -827,7 +827,7 @@ jobs:
 
 
       - name: Setup Erlang/Elixir via mise
-        uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785
+        uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a
         with:
           install: true
           cache: true
