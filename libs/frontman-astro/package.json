@@ -79,7 +79,7 @@
 		"rescript": "catalog:",
 		"rescript-vitest": "catalog:",
 		"sury": "catalog:",
-		"tsup": "^8.0.0",
+		"tsup": "^9.0.0",
 		"unified": "^11.0.5",
 		"vite": "catalog:",
 		"vitest": "catalog:"
