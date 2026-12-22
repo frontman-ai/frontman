@@ -2359,7 +2359,7 @@ __metadata:
     "@frontman/logs": "workspace:*"
     "@rescript/webapi": "workspace:*"
     "@sentry/browser": "npm:^11.12.0"
-    phoenix: "npm:^1.8.16"
+    phoenix: "npm:^1.8.17"
     rescript: "catalog:"
     rescript-vitest: "catalog:"
     sury: "catalog:"
@@ -12487,10 +12487,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"phoenix@npm:^1.8.16":
-  version: 1.8.16
-  resolution: "phoenix@npm:1.8.16"
-  checksum: 10c0/d825eb8018fe300ac91d69c0382d3be454e2bb0310c4a7848173a350f5bff122dda12f21f7b32e8ea936812eeef84bf53784e6d6739e6d3ed9994b24f7769506
+"phoenix@npm:^1.8.17":
+  version: 1.8.17
+  resolution: "phoenix@npm:1.8.17"
+  checksum: 10c0/15387c7646674745501f9e4a363ca171b152c87b174d67205c41b4bd540271e8bde36df6fdf69c49320c949992474c7150a6a4eb3f37f1b8e5bfde806df02e82
   languageName: node
   linkType: hard
 
