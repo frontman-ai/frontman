@@ -25,7 +25,7 @@
     "astro-broken-links-checker": "^1.1.0",
     "astro-icon": "^1.2.0",
     "hc-starlight": "^0.0.8",
-    "marked": "^18.1.2",
+    "marked": "^18.2.1",
     "preact": "^11.2.0",
     "prettier": "^3.9.10",
     "prettier-plugin-astro": "^1.1.2",
