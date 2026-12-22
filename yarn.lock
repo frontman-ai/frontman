@@ -2358,7 +2358,7 @@ __metadata:
     dom-element-to-component-source: "npm:@frontman-ai/dom-element-to-component-source@0.5.0"
     draft-js: "npm:0.11.7"
     esbuild: "npm:^0.28.2"
-    immutable: "npm:5.1.9"
+    immutable: "npm:5.2.1"
     lucide-react: "npm:^1.66.0"
     playwright: "npm:^1.65.1"
     react: "npm:^19.3.1"
@@ -10186,10 +10186,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"immutable@npm:5.1.9":
-  version: 5.1.9
-  resolution: "immutable@npm:5.1.9"
-  checksum: 10c0/ae7032b60b81b682f3e7e4df13e1ec9a401a603eb81b15bb3e37331ed6666e318c71994c6936e1462eb443d32d04769396562a7e2669da22457c8ba279c03ad2
+"immutable@npm:5.2.1":
+  version: 5.2.1
+  resolution: "immutable@npm:5.2.1"
+  checksum: 10c0/022957e6fa4ffcdd635bbede11ef216e2e0d90bc13064d3b9eca9f979ccadec6a42a285e292cc1c7adcaa824ecef5428c5435ac9fd75d2cab598bf30a606936b
   languageName: node
   linkType: hard
 
