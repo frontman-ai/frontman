@@ -270,7 +270,7 @@ BYOK gives control, but it also exposes you to usage variance. A developer can b
 
 This is manageable, but it is not automatic. Teams should define default models, expensive-model rules, monthly budgets, and review norms.
 
-MCP tool definitions also take up context when the client loads them. AgentsCamp's <a href="https://agentscamp.com/guides/mcp/mcp-server-token-overhead-benchmark" rel="nofollow">MCP token-overhead benchmark</a> compares tool-schema token counts across 16 servers. Use it to compare the size of tool catalogs, not to predict Cline's actual token bill: that depends on the client, the enabled tools, and how their definitions are loaded.
+MCP tool definitions also take up context when the client loads them. AgentsCamp's [MCP token-overhead benchmark](https://agentscamp.com/guides/mcp/mcp-server-token-overhead-benchmark) compares tool-schema token counts across 16 servers. Use it to compare the size of tool catalogs, not to predict Cline's actual token bill: that depends on the client, the enabled tools, and how their definitions are loaded.
 
 ### Approval Loops Add Friction
 
