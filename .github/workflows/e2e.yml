@@ -140,7 +140,7 @@ jobs:
         run: chmod -R +x ~/.local/share/mise/bin/ 2>/dev/null || true
 
       - name: Install E2E runtime tools via mise
-        uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a
+        uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78
         with:
           install: true
           install_args: erlang elixir mkcert
