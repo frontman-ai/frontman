@@ -51,7 +51,7 @@
 		"@rescript/webapi": "workspace:*",
 		"@tailwindcss/vite": "^4.3.5",
 		"@types/babel__core": "^7",
-		"@types/react": "^19.3.0",
+		"@types/react": "^19.3.3",
 		"@types/react-dom": "^19.3.0",
 		"@vitest/browser-playwright": "catalog:",
 		"@zumer/snapdom": "^3.8.2",
