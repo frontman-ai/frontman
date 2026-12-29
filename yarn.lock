@@ -2329,7 +2329,7 @@ __metadata:
     "@frontman/bindings": "workspace:*"
     "@frontman/logs": "workspace:*"
     "@medv/finder": "npm:^4.0.2"
-    "@pierre/diffs": "npm:^1.6.4"
+    "@pierre/diffs": "npm:^1.7.2"
     "@rescript/react": "npm:^0.15.0"
     "@rescript/runtime": "catalog:"
     "@rescript/webapi": "workspace:*"
@@ -4295,12 +4295,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@pierre/diffs@npm:^1.6.4":
-  version: 1.6.4
-  resolution: "@pierre/diffs@npm:1.6.4"
+"@pierre/diffs@npm:^1.7.2":
+  version: 1.7.2
+  resolution: "@pierre/diffs@npm:1.7.2"
   dependencies:
-    "@pierre/highlights": "npm:0.4.0"
-    "@pierre/theme": "npm:2.0.0"
+    "@pierre/highlights": "npm:0.6.0"
+    "@pierre/patches": "npm:0.0.1"
+    "@pierre/theme": "npm:2.1.0"
     "@pierre/theming": "npm:1.0.2"
     diff: "npm:9.0.0"
     hast-util-to-html: "npm:9.0.5"
@@ -4314,21 +4315,28 @@ __metadata:
       optional: true
     react-dom:
       optional: true
-  checksum: 10c0/eb33fc93a8687f796b5dda4a5913061383e5d5ffc5e521f730fab52d64de59cb730c349a3f4531bd3247969c42c840d4b16c49ffff996b9acd33d553343622dd
+  checksum: 10c0/77f2113b34e6aa4133fe4a50659b864e22c5bfa8973cd0f970c62f83f207babfe3bf1a4f5935329c200e9f256b2310e3ec3143d72473aa7519608ca45cf42781
   languageName: node
   linkType: hard
 
-"@pierre/highlights@npm:0.4.0":
-  version: 0.4.0
-  resolution: "@pierre/highlights@npm:0.4.0"
-  checksum: 10c0/aeea5062a4e727f95d36581b186006adb5d39cc13f716d67a0b439466d47de1c211e4385d8c05a1001efccdeae4b2b0bc78fa1e2c6cc4c88bb958892faa8e737
+"@pierre/highlights@npm:0.6.0":
+  version: 0.6.0
+  resolution: "@pierre/highlights@npm:0.6.0"
+  checksum: 10c0/969aad1b395736f9e6f3e462639afa49efdc791569998097afd77d6bd2dc8c8237cb6cef33c6d87aac2ec4785d856efa7880582f06bedad7eb06660d64c3d232
   languageName: node
   linkType: hard
 
-"@pierre/theme@npm:2.0.0":
-  version: 2.0.0
-  resolution: "@pierre/theme@npm:2.0.0"
-  checksum: 10c0/7fcbacc6fb36b821f181aec6fb88e5af9c1807b895f99d257578ecb9c98da57d000a8979f0d672ccd928db1b1a0b75e6cd4eb09c311c835e4927eac7613c68fe
+"@pierre/patches@npm:0.0.1":
+  version: 0.0.1
+  resolution: "@pierre/patches@npm:0.0.1"
+  checksum: 10c0/7a996ccc418133923c535c10b13f1a433ed99f2af7fd26a80e0ce32e6bb0ae3e30077dbe08f7c23df1559b9371d6f76654a6dc34d4c03bcd1d8aee050ea49063
+  languageName: node
+  linkType: hard
+
+"@pierre/theme@npm:2.1.0":
+  version: 2.1.0
+  resolution: "@pierre/theme@npm:2.1.0"
+  checksum: 10c0/c2d251d1684bbed67f383430d817dce1ea8b2cd3afad8e56ac75fb5f3fe31e66f8270310f4f2987ae1434b4812363195018286461d6134725e8c29594111a7a9
   languageName: node
   linkType: hard
 
