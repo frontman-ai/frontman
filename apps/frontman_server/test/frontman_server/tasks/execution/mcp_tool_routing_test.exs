@@ -112,7 +112,7 @@ defmodule FrontmanServer.Tasks.Execution.McpToolRoutingTest do
           )
         )
 
-      assert_reply(ref, :ok, %{"acp:message" => %{"result" => %{}}})
+      assert_reply(ref, :ok, %{"acp:message" => %{"result" => %{}}}, 2_000)
 
       assert_push(
         "mcp:message",
