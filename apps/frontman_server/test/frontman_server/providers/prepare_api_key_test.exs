@@ -14,169 +14,85 @@ defmodule FrontmanServer.Providers.PrepareApiKeyTest do
   setup {Req.Test, :verify_on_exit!}
 
   setup do
-    user = user_fixture()
-    scope = %Scope{user: user}
-    {:ok, scope: scope}
+    %{scope: Scope.for_user(user_fixture())}
   end
 
   describe "resolve_model_access/2 resolution priority" do
-    test "resolves OAuth token as highest priority for anthropic", %{scope: scope} do
-      {:ok, _} = upsert_anthropic_oauth_token(scope, :valid)
-      :ok = upsert_anthropic_api_key(scope)
+    test "Anthropic prefers OAuth and caches prompts with either credential", %{scope: scope} do
+      assert {:error, :no_api_key} = resolve_default(scope, :anthropic)
+      :ok = Providers.upsert_api_key(scope, "anthropic", "user-key")
+      key = default_opts(scope, :anthropic)
+      assert key[:api_key] == "user-key"
 
-      {:ok, {model, llm_opts}} =
-        Providers.resolve_model_access(scope, "anthropic:claude-sonnet-4-6")
+      insert_token(scope, :anthropic)
+      oauth = default_opts(scope, :anthropic)
+      assert oauth[:access_token] == "oauth_access"
+      assert oauth[:auth_mode] == :oauth
+      assert oauth[:with_claude_subscription]
 
-      assert %LLMDB.Model{provider: :anthropic, id: "claude-sonnet-4-6"} = model
-      assert llm_opts[:access_token] == "oauth_access"
-      assert llm_opts[:auth_mode] == :oauth
-      assert llm_opts[:with_claude_subscription] == true
-      assert llm_opts[:anthropic_prompt_cache] == true
-      assert llm_opts[:anthropic_cache_messages] == -1
+      for opts <- [key, oauth] do
+        assert opts[:anthropic_prompt_cache]
+        assert opts[:anthropic_cache_messages] == -1
+      end
     end
 
-    test "falls back to user key when no OAuth token", %{scope: scope} do
-      :ok = upsert_anthropic_api_key(scope)
-
-      {:ok, {model, llm_opts}} =
-        Providers.resolve_model_access(scope, "anthropic:claude-sonnet-5")
-
-      assert %LLMDB.Model{provider: :anthropic, id: "claude-sonnet-5"} = model
-      assert llm_opts[:api_key] == "user_key_456"
-      assert llm_opts[:anthropic_prompt_cache] == true
-      assert llm_opts[:anthropic_cache_messages] == -1
+    test "Codex refresh preserves the account ID", %{scope: scope} do
+      insert_token(scope, :openai_codex, :expired)
+      expect_refresh(:openai_oauth)
+      opts = default_opts(scope, :openai_codex)
+      assert opts[:access_token] == "fresh_access"
+      assert opts[:auth_mode] == :oauth
+      assert opts[:chatgpt_account_id] == "acc-789"
     end
 
-    test "returns :no_api_key when no key source is available", %{scope: scope} do
-      assert {:error, :no_api_key} =
-               Providers.resolve_model_access(scope, "anthropic:claude-sonnet-4-6")
-    end
-
-    test "refreshes expired Anthropic OAuth token before resolving LLM args", %{scope: scope} do
-      {:ok, _} = upsert_anthropic_oauth_token(scope, :expired)
-      expect_anthropic_refresh_success()
-
-      {:ok, {_model, llm_opts}} =
-        Providers.resolve_model_access(scope, "anthropic:claude-sonnet-4-6")
-
-      assert llm_opts[:access_token] == "fresh_access"
-      assert llm_opts[:auth_mode] == :oauth
-    end
-
-    test "invalid Anthropic refresh falls back to API key and deletes token", %{scope: scope} do
-      {:ok, _} = upsert_anthropic_oauth_token(scope, :expired)
-      :ok = upsert_anthropic_api_key(scope)
-
-      expect_anthropic_refresh_permanent_failure()
-
-      {:ok, {_model, llm_opts}} =
-        Providers.resolve_model_access(scope, "anthropic:claude-sonnet-4-6")
-
-      assert llm_opts[:api_key] == "user_key_456"
+    test "invalid Anthropic refresh deletes the token and falls back to the key", %{scope: scope} do
+      insert_token(scope, :anthropic, :expired)
+      :ok = Providers.upsert_api_key(scope, "anthropic", "user-key")
+      expect_refresh_error(:anthropic_oauth, 400, "invalid_grant")
+      assert default_opts(scope, :anthropic)[:api_key] == "user-key"
       refute oauth_token(scope, "anthropic")
     end
 
-    test "transient Anthropic refresh failure keeps token and can recover", %{scope: scope} do
-      {:ok, _} = upsert_anthropic_oauth_token(scope, :expired)
-      :ok = upsert_anthropic_api_key(scope)
-      expect_anthropic_refresh_transient_failure()
-
-      {:ok, {_model, llm_opts}} =
-        Providers.resolve_model_access(scope, "anthropic:claude-sonnet-4-6")
-
-      assert llm_opts[:api_key] == "user_key_456"
+    test "transient Anthropic refresh failure keeps the token for retry", %{scope: scope} do
+      insert_token(scope, :anthropic, :expired)
+      :ok = Providers.upsert_api_key(scope, "anthropic", "user-key")
+      expect_refresh_error(:anthropic_oauth, 500, "server_error")
+      assert default_opts(scope, :anthropic)[:api_key] == "user-key"
       assert oauth_token(scope, "anthropic")
 
-      expect_anthropic_refresh_success()
-
-      {:ok, {_model, llm_opts}} =
-        Providers.resolve_model_access(scope, "anthropic:claude-sonnet-4-6")
-
-      assert llm_opts[:access_token] == "fresh_access"
+      expect_refresh(:anthropic_oauth)
+      opts = default_opts(scope, :anthropic)
+      assert opts[:access_token] == "fresh_access"
+      assert opts[:auth_mode] == :oauth
     end
 
     test "returns :missing_model when no model is provided", %{scope: scope} do
       assert {:error, :missing_model} = Providers.resolve_model_access(scope, nil)
     end
 
-    test "openrouter user key resolves correctly", %{scope: scope} do
-      :ok = Providers.upsert_api_key(scope, "openrouter", "sk-or-user-test")
-
-      {:ok, {model, llm_opts}} =
-        Providers.resolve_model_access(scope, "openrouter:anthropic/claude-fable-5.1")
-
-      assert %LLMDB.Model{provider: :openrouter, id: "anthropic/claude-fable-5.1"} = model
-      assert llm_opts[:api_key] == "sk-or-user-test"
-    end
-
-    test "GPT-6 Codex requests retain OAuth routing and never store conversations", %{
-      scope: scope
-    } do
-      {:ok, _} = upsert_openai_oauth_token(scope, :valid)
-
-      for id <- ~w(gpt-6.1-sol gpt-6-sol gpt-6-luna) do
-        {:ok, {model, opts}} = Providers.resolve_model_access(scope, "openai_codex:#{id}")
-        {:ok, request} = OpenAICodex.prepare_request(:chat, model, "Hello", opts)
-        body = request |> OpenAICodex.encode_body() |> Map.fetch!(:body) |> Jason.decode!()
-        assert request.options[:base_url] == "https://chatgpt.com/backend-api"
-        assert request.url.path == "/codex/responses"
-        assert request.headers["authorization"] == ["Bearer openai_access"]
-        assert request.headers["chatgpt-account-id"] == ["acc-789"]
-        assert body["model"] == id
-        assert body["store"] == false
-      end
-    end
-
-    test "refreshes expired OpenAI OAuth token before resolving LLM args", %{scope: scope} do
-      {:ok, _} = upsert_openai_oauth_token(scope, :expired)
-      expect_openai_refresh_success()
-
-      {:ok, {_model, llm_opts}} =
-        Providers.resolve_model_access(scope, "openai_codex:gpt-6-sol")
-
-      assert llm_opts[:access_token] == "fresh_openai_access"
-      assert llm_opts[:auth_mode] == :oauth
-      assert llm_opts[:chatgpt_account_id] == "acc-789"
-    end
-
     test "permanent OpenAI refresh failure deletes expired OAuth token", %{scope: scope} do
-      {:ok, _} = upsert_openai_oauth_token(scope, :expired)
-      expect_openai_refresh_permanent_failure()
-
-      assert {:error, :no_api_key} =
-               Providers.resolve_model_access(scope, "openai_codex:gpt-6-sol")
-
+      insert_token(scope, :openai_codex, :expired)
+      expect_refresh_error(:openai_oauth, 400, "invalid_grant")
+      assert {:error, :no_api_key} = resolve_default(scope, :openai_codex)
       refute oauth_token(scope, "openai_codex")
     end
 
     test "openai codex oauth without account id is invalid", %{scope: scope} do
-      {:ok, _} =
-        insert_oauth_token(
-          scope,
-          "openai_codex",
-          "openai_access",
-          "refresh",
-          oauth_expiration(:valid)
-        )
-
-      assert {:error, :invalid_oauth_token} =
-               Providers.resolve_model_access(scope, "openai_codex:gpt-6.1-sol")
+      insert_token(scope, :openai_codex, :valid, %{})
+      assert {:error, :invalid_oauth_token} = resolve_default(scope, :openai_codex)
     end
   end
 
   describe "OAuth availability refresh" do
     test "model config refreshes expired Anthropic token", %{scope: scope} do
-      {:ok, _} = upsert_anthropic_oauth_token(scope, :expired)
-      expect_anthropic_refresh_success()
-
-      config = Providers.available_models(scope)
-
-      assert Enum.any?(config.groups, &(&1.id == "anthropic"))
+      insert_token(scope, :anthropic, :expired)
+      expect_refresh(:anthropic_oauth)
+      assert [%{id: "anthropic"}] = Providers.available_models(scope).groups
     end
 
     test "connection status refreshes expired OpenAI token", %{scope: scope} do
-      {:ok, _} = upsert_openai_oauth_token(scope, :expired)
-      expect_openai_refresh_success()
+      insert_token(scope, :openai_codex, :expired)
+      expect_refresh(:openai_oauth)
 
       assert %{
                connected: true,
@@ -189,29 +105,40 @@ defmodule FrontmanServer.Providers.PrepareApiKeyTest do
     end
   end
 
-  test "current Claude models encode required adaptive thinking through OAuth", %{scope: scope} do
-    {:ok, _} = upsert_anthropic_oauth_token(scope, :valid)
-
-    for id <- ~w(claude-opus-5-5 claude-sonnet-5-5 claude-fable-5-1 claude-haiku-5-5) do
-      {:ok, {model, opts}} = Providers.resolve_model_access(scope, "anthropic:#{id}")
-
-      {:ok, request} =
-        Anthropic.prepare_request(
-          :chat,
-          model,
-          "Hello",
-          Keyword.put(opts, :reasoning_effort, :high)
-        )
-
-      body = Anthropic.encode_body(request).options[:json] |> Jason.encode!() |> Jason.decode!()
-      assert request.headers["authorization"] == ["Bearer oauth_access"]
-      assert body["model"] == id
-      assert body["thinking"]["type"] == "adaptive"
-      refute Map.has_key?(body, "temperature")
-    end
-  end
-
   describe "advertised provider execution" do
+    test "Codex uses OAuth and never stores conversations", %{scope: scope} do
+      insert_token(scope, :openai_codex)
+
+      for {model, opts} <- advertised_models(scope, :openai_codex) do
+        {:ok, request} = OpenAICodex.prepare_request(:chat, model, "Hello", opts)
+        body = Jason.decode!(OpenAICodex.encode_body(request).body)
+        assert request.options[:base_url] == "https://chatgpt.com/backend-api"
+        assert request.url.path == "/codex/responses"
+        assert request.headers["authorization"] == ["Bearer oauth_access"]
+        assert request.headers["chatgpt-account-id"] == ["acc-789"]
+        assert body["model"] == model.id
+        assert body["store"] == false
+      end
+    end
+
+    test "Claude uses OAuth and adaptive thinking when required", %{scope: scope} do
+      insert_token(scope, :anthropic)
+
+      for {model, opts} <- advertised_models(scope, :anthropic) do
+        adaptive? = ReqLLM.ModelHelpers.adaptive_thinking_required?(model)
+        opts = if adaptive?, do: Keyword.put(opts, :reasoning_effort, :high), else: opts
+        {:ok, request} = Anthropic.prepare_request(:chat, model, "Hello", opts)
+        body = Anthropic.encode_body(request).options[:json] |> Jason.encode!() |> Jason.decode!()
+        assert request.headers["authorization"] == ["Bearer oauth_access"]
+        assert body["model"] == model.id
+
+        if adaptive? do
+          assert body["thinking"]["type"] == "adaptive"
+          refute Map.has_key?(body, "temperature")
+        end
+      end
+    end
+
     for group <- [:nvidia, :fireworks_ai, :openrouter] do
       test "#{group} models send tools and decode streamed tool calls", %{scope: scope} do
         group = unquote(group)
@@ -226,15 +153,13 @@ defmodule FrontmanServer.Providers.PrepareApiKeyTest do
           )
         ]
 
-        for entry <- Application.fetch_env!(:frontman_server, :providers)[group].models do
-          id = elem(entry, 1)
-
+        for {model, opts} <- advertised_models(scope, group) do
           base_url =
             HTTPFixture.start!(%{{"POST", "/v1/chat/completions"} => 1}, fn conn ->
               {:ok, body, conn} = Plug.Conn.read_body(conn)
               body = Jason.decode!(body)
               assert Plug.Conn.get_req_header(conn, "authorization") == ["Bearer test-key"]
-              assert body["model"] == id
+              assert body["model"] == model.id
               assert body["stream"] == true
               assert body["messages"] == [%{"role" => "user", "content" => "Hello"}]
               assert [%{"function" => %{"name" => "lookup"}}] = body["tools"]
@@ -257,7 +182,6 @@ defmodule FrontmanServer.Providers.PrepareApiKeyTest do
               |> Plug.Conn.send_resp(200, sse)
             end)
 
-          {:ok, {model, opts}} = Providers.resolve_model_access(scope, "#{group}:#{id}")
           opts = Keyword.merge(opts, base_url: "#{base_url}/v1", tools: tools)
           assert {:ok, stream} = ReqLLM.stream_text(model, "Hello", opts)
           assert {:ok, response} = ReqLLM.StreamResponse.to_response(stream)
@@ -272,25 +196,45 @@ defmodule FrontmanServer.Providers.PrepareApiKeyTest do
     end
   end
 
-  defp upsert_anthropic_api_key(scope) do
-    Providers.upsert_api_key(scope, "anthropic", "user_key_456")
+  defp models(provider), do: Application.fetch_env!(:frontman_server, :providers)[provider].models
+
+  defp resolve_default(scope, provider) do
+    [{_, id} | _] = models(provider)
+    Providers.resolve_model_access(scope, "#{provider}:#{id}")
   end
 
-  defp upsert_anthropic_oauth_token(scope, expiration) do
-    insert_oauth_token(
-      scope,
-      "anthropic",
-      anthropic_access_token(expiration),
-      "refresh",
-      oauth_expiration(expiration)
-    )
+  defp default_opts(scope, provider) do
+    assert {:ok, {%LLMDB.Model{provider: ^provider}, opts}} = resolve_default(scope, provider)
+    opts
   end
 
-  defp anthropic_access_token(:valid), do: "oauth_access"
-  defp anthropic_access_token(:expired), do: "expired_access"
+  defp advertised_models(scope, provider) do
+    group = Atom.to_string(provider)
+    assert [%{id: ^group, options: [_ | _] = options}] = Providers.available_models(scope).groups
+    ids = Enum.map(models(provider), fn {_name, id} -> id end)
+    assert Enum.map(options, & &1.value) == Enum.map(ids, &"#{provider}:#{&1}")
+    assert Enum.uniq(ids) == ids
 
-  defp expect_anthropic_refresh_success do
-    Req.Test.expect(:anthropic_oauth, fn conn ->
+    catalog = if provider == :openai_codex, do: :openai, else: provider
+
+    for id <- ids do
+      assert {:ok, model} = LLMDB.model(catalog, id)
+      refute LLMDB.Model.deprecated?(model), id
+      assert :text in model.modalities.input
+      assert :text in model.modalities.output
+
+      assert %{chat: true, tools: %{enabled: true}, streaming: %{tool_calls: true}} =
+               model.capabilities
+
+      assert {:ok, {%LLMDB.Model{provider: ^provider, id: ^id}, _} = access} =
+               Providers.resolve_model_access(scope, "#{provider}:#{id}")
+
+      access
+    end
+  end
+
+  defp expect_refresh(client) do
+    Req.Test.expect(client, fn conn ->
       Req.Test.json(conn, %{
         "access_token" => "fresh_access",
         "refresh_token" => "fresh_refresh",
@@ -299,68 +243,24 @@ defmodule FrontmanServer.Providers.PrepareApiKeyTest do
     end)
   end
 
-  defp expect_anthropic_refresh_permanent_failure do
-    Req.Test.expect(:anthropic_oauth, fn conn ->
-      conn
-      |> Plug.Conn.put_status(400)
-      |> Req.Test.json(%{"error" => "invalid_grant"})
+  defp expect_refresh_error(client, status, error) do
+    Req.Test.expect(client, fn conn ->
+      conn |> Plug.Conn.put_status(status) |> Req.Test.json(%{"error" => error})
     end)
   end
 
-  defp expect_anthropic_refresh_transient_failure do
-    Req.Test.expect(:anthropic_oauth, fn conn ->
-      conn
-      |> Plug.Conn.put_status(500)
-      |> Req.Test.json(%{"error" => "server_error"})
-    end)
-  end
+  defp insert_token(scope, provider, expiration \\ :valid, metadata \\ nil) do
+    account = if provider == :openai_codex, do: %{"account_id" => "acc-789"}, else: %{}
 
-  defp upsert_openai_oauth_token(scope, expiration) do
-    insert_oauth_token(
-      scope,
-      "openai_codex",
-      "openai_access",
-      "refresh",
-      oauth_expiration(expiration),
-      %{"account_id" => "acc-789"}
-    )
-  end
-
-  defp expect_openai_refresh_success do
-    Req.Test.expect(:openai_oauth, fn conn ->
-      Req.Test.json(conn, %{
-        "access_token" => "fresh_openai_access",
-        "refresh_token" => "fresh_openai_refresh",
-        "expires_in" => 3600
-      })
-    end)
-  end
-
-  defp expect_openai_refresh_permanent_failure do
-    Req.Test.expect(:openai_oauth, fn conn ->
-      conn
-      |> Plug.Conn.put_status(400)
-      |> Req.Test.json(%{"error" => "invalid_grant"})
-    end)
-  end
-
-  defp insert_oauth_token(
-         scope,
-         provider,
-         access_token,
-         refresh_token,
-         expires_at,
-         metadata \\ %{}
-       ) do
     %OAuthToken{user_id: scope.user.id}
     |> OAuthToken.changeset(%{
-      provider: provider,
-      access_token: access_token,
-      refresh_token: refresh_token,
-      expires_at: expires_at,
-      metadata: metadata
+      provider: to_string(provider),
+      access_token: "oauth_access",
+      refresh_token: "refresh",
+      expires_at: oauth_expiration(expiration),
+      metadata: metadata || account
     })
-    |> Repo.insert()
+    |> Repo.insert!()
   end
 
   defp oauth_token(scope, provider) do

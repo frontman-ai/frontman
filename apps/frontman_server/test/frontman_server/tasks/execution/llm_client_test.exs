@@ -63,7 +63,7 @@ defmodule FrontmanServer.Tasks.Execution.LLMClientTest do
 
   describe "image modality guard" do
     test "strips image parts for text-only models" do
-      model = model!("nvidia:z-ai/glm-5.3")
+      model = configured_model_with_input(&(&1 == [:text]))
 
       expect(LLMProviderMock, :stream_text, fn ^model, [message], _opts ->
         assert Enum.map(message.content, & &1.type) == [:text, :text, :text]
@@ -90,7 +90,7 @@ defmodule FrontmanServer.Tasks.Execution.LLMClientTest do
     end
 
     test "preserves image parts for multimodal models" do
-      model = model!("nvidia:moonshotai/kimi-k2.6")
+      model = configured_model_with_input(&(:image in &1))
 
       expect(LLMProviderMock, :stream_text, fn ^model, [message], _opts ->
         assert Enum.map(message.content, & &1.type) == [:text, :image]
@@ -226,6 +226,19 @@ defmodule FrontmanServer.Tasks.Execution.LLMClientTest do
       refute Map.has_key?(usage.metadata, :ping)
       refute Map.has_key?(finish.metadata, :ping)
     end
+  end
+
+  defp configured_model_with_input(matches?) do
+    specs =
+      for {provider, config} <- Application.fetch_env!(:frontman_server, :providers),
+          {_name, id} <- config.models,
+          do: "#{provider}:#{id}"
+
+    Enum.find_value(specs, fn spec ->
+      model = model!(spec)
+      input = model.modalities[:input]
+      if is_list(input) and matches?.(input), do: model
+    end) || flunk("No configured model matches the requested input modalities")
   end
 
   defp stream_response(chunks) do
