@@ -62,7 +62,7 @@ defmodule FrontmanServer.MixProject do
       {:frontman_notifier, path: "../frontman_notifier", only: :test, runtime: false},
       {:swarm_ai, path: "../swarm_ai"},
       {:boundary, "~> 0.10", runtime: false},
-      {:bcrypt_elixir, "~> 3.0"},
+      {:bcrypt_elixir, "~> 4.0"},
       {:anubis_mcp, "== 2.2.0"},
       {:cloak_ecto, "~> 1.3"},
       {:phoenix, "~> 1.8.17"},
