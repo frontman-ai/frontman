@@ -61,7 +61,7 @@
 		"draft-js": "0.11.7",
 		"esbuild": "^0.28.2",
 		"immutable": "5.2.1",
-		"lucide-react": "^1.66.0",
+		"lucide-react": "^1.83.0",
 		"playwright": "^1.65.1",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1",
